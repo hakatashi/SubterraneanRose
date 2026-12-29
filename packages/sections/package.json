@@ -1,0 +1,7 @@
+{
+  "name": "@subrose/sections",
+  "private": true,
+  "scripts": {
+    "test": "python3 -m unittest discover -s ../../scripts -p test_sections.py"
+  }
+}

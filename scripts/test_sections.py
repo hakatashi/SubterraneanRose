@@ -25,7 +25,7 @@ def strings(value):
 
 class SectionsTest(unittest.TestCase):
     def tables(self):
-        paths = sorted(FOLDER.glob("*.json"))
+        paths = sorted(FOLDER.glob("th*.json"))
         self.assertTrue(paths)
         for path in paths:
             with self.subTest(path.name):

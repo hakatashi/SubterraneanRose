@@ -65,6 +65,8 @@ importers:
 
   mod: {}
 
+  packages/sections: {}
+
   sender: {}
 
 packages:
