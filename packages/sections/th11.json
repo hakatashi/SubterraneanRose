@@ -1,0 +1,608 @@
+{
+ "game": "th11",
+ "version": 1,
+ "stages": [
+  {
+   "stage": 1,
+   "sections": [
+    {"id": "th11-1-chapter-1", "kind": "chapter", "thprac": "1-1"},
+    {"id": "th11-1-chapter-2", "kind": "chapter", "thprac": "1-2"},
+    {"id": "th11-1-chapter-3", "kind": "chapter", "thprac": "1-3"},
+    {"id": "th11-1-chapter-4", "kind": "chapter", "thprac": "1-4"},
+    {"id": "th11-1-midboss-1", "kind": "midboss", "thprac": "TH11_ST1_MID1"},
+    {"id": "th11-1-midboss-2", "kind": "midboss", "thprac": "TH11_ST1_MID2"},
+    {"id": "th11-1-midboss-3-en", "kind": "midboss", "thprac": "TH11_ST1_MID3_EN", "difficulties": ["E", "N"]},
+    {"id": "th11-1-midboss-3-hl", "kind": "midboss", "thprac": "TH11_ST1_MID3_HL", "difficulties": ["H", "L"], "spells": {"H": 0, "L": 1}},
+    {"id": "th11-1-boss-1", "kind": "boss", "thprac": "TH11_ST1_BOSS1"},
+    {"id": "th11-1-boss-2", "kind": "boss", "thprac": "TH11_ST1_BOSS2", "spells": {"E": 2, "N": 3, "H": 4, "L": 5}},
+    {"id": "th11-1-boss-3", "kind": "boss", "thprac": "TH11_ST1_BOSS3"},
+    {"id": "th11-1-boss-4", "kind": "boss", "thprac": "TH11_ST1_BOSS4", "spells": {"E": 6, "N": 7, "H": 8, "L": 9}},
+    {"id": "th11-1-intro", "kind": "intro"},
+    {"id": "th11-1-clear", "kind": "clear"}
+   ],
+   "chapterMarks": [68392, 68596, 68748],
+   "files": [
+    {
+     "layout": "6bc4608d",
+     "size": 69240,
+     "regions": [
+      {"at": 1176},
+      {"at": 2292, "section": "th11-1-boss-1"},
+      {"at": 2992},
+      {"at": 4708, "section": "th11-1-boss-3"},
+      {"at": 6104},
+      {"at": 7584, "section": "th11-1-boss-2"},
+      {"at": 9496},
+      {"at": 11156, "section": "th11-1-boss-4"},
+      {"at": 13204},
+      {"at": 28832, "section": "th11-1-midboss-1"},
+      {"at": 30036, "section": "th11-1-midboss-2"},
+      {"at": 30940},
+      {"at": 32012, "section": "th11-1-midboss-3-en"},
+      {"at": 32916},
+      {"at": 33836, "section": "th11-1-midboss-3-hl"},
+      {"at": 34588},
+      {"at": 47192, "called": true},
+      {"at": 48024},
+      {"at": 51512, "called": true},
+      {"at": 55340, "called": true},
+      {"at": 59168},
+      {"at": 68184, "script": true}
+     ],
+     "calls": [[68596, 47192], [68800, 51512], [68832, 55340]]
+    },
+    {"layout": "052a4afc", "size": 1756, "regions": [{"at": 160}], "calls": []}
+   ]
+  },
+  {
+   "stage": 2,
+   "sections": [
+    {"id": "th11-2-chapter-1", "kind": "chapter", "thprac": "2-1"},
+    {"id": "th11-2-chapter-2", "kind": "chapter", "thprac": "2-2"},
+    {"id": "th11-2-chapter-3", "kind": "chapter", "thprac": "2-3"},
+    {"id": "th11-2-chapter-4", "kind": "chapter", "thprac": "2-4"},
+    {"id": "th11-2-midboss-1", "kind": "midboss", "thprac": "TH11_ST2_MID1"},
+    {"id": "th11-2-midboss-2", "kind": "midboss", "thprac": "TH11_ST2_MID2", "spells": {"E": 10, "N": 11, "H": 12, "L": 13}},
+    {"id": "th11-2-boss-1", "kind": "boss", "thprac": "TH11_ST2_BOSS1"},
+    {"id": "th11-2-boss-2", "kind": "boss", "thprac": "TH11_ST2_BOSS2", "spells": {"E": 14, "N": 15, "H": 16, "L": 17}},
+    {"id": "th11-2-boss-3", "kind": "boss", "thprac": "TH11_ST2_BOSS3"},
+    {"id": "th11-2-boss-4", "kind": "boss", "thprac": "TH11_ST2_BOSS4", "spells": {"E": 18, "N": 19, "H": 20, "L": 21}},
+    {"id": "th11-2-boss-5", "kind": "boss", "thprac": "TH11_ST2_BOSS5", "spells": {"E": 22, "N": 23, "H": 24, "L": 25}},
+    {"id": "th11-2-intro", "kind": "intro"},
+    {"id": "th11-2-clear", "kind": "clear"}
+   ],
+   "chapterMarks": [61976, 62148, 62216],
+   "files": [
+    {
+     "layout": "8b9f0ab8",
+     "size": 62540,
+     "regions": [
+      {"at": 1396},
+      {"at": 3476, "section": "th11-2-boss-1"},
+      {"at": 3920},
+      {"at": 6068, "section": "th11-2-boss-3"},
+      {"at": 7220},
+      {"at": 8876, "section": "th11-2-boss-2"},
+      {"at": 9836},
+      {"at": 15440, "section": "th11-2-boss-4"},
+      {"at": 17160},
+      {"at": 21176, "section": "th11-2-boss-5"},
+      {"at": 23028},
+      {"at": 32808, "section": "th11-2-midboss-1"},
+      {"at": 33624, "section": "th11-2-midboss-2"},
+      {"at": 35204},
+      {"at": 47244, "called": true},
+      {"at": 47908, "called": true},
+      {"at": 52620},
+      {"at": 61768, "script": true}
+     ],
+     "calls": [[62148, 47244], [62216, 47908]]
+    },
+    {"layout": "052a4afc", "size": 1756, "regions": [{"at": 160}], "calls": []}
+   ]
+  },
+  {
+   "stage": 3,
+   "sections": [
+    {"id": "th11-3-chapter-1", "kind": "chapter", "thprac": "3-1"},
+    {"id": "th11-3-chapter-2", "kind": "chapter", "thprac": "3-2"},
+    {"id": "th11-3-chapter-3", "kind": "chapter", "thprac": "3-3"},
+    {"id": "th11-3-midboss-1", "kind": "midboss", "thprac": "TH11_ST3_MID1"},
+    {"id": "th11-3-midboss-2", "kind": "midboss", "thprac": "TH11_ST3_MID2"},
+    {"id": "th11-3-midboss-3", "kind": "midboss", "thprac": "TH11_ST3_MID3", "spells": {"E": 26, "N": 27, "H": 28, "L": 29}},
+    {"id": "th11-3-boss-1", "kind": "boss", "thprac": "TH11_ST3_BOSS1"},
+    {"id": "th11-3-boss-2", "kind": "boss", "thprac": "TH11_ST3_BOSS2", "spells": {"E": 30, "N": 31, "H": 32, "L": 33}},
+    {"id": "th11-3-boss-3", "kind": "boss", "thprac": "TH11_ST3_BOSS3"},
+    {"id": "th11-3-boss-4", "kind": "boss", "thprac": "TH11_ST3_BOSS4", "spells": {"E": 34, "N": 35, "H": 36, "L": 37}},
+    {"id": "th11-3-boss-5", "kind": "boss", "thprac": "TH11_ST3_BOSS5"},
+    {"id": "th11-3-boss-6", "kind": "boss", "thprac": "TH11_ST3_BOSS6", "spells": {"E": 38, "N": 39, "H": 40, "L": 41}},
+    {"id": "th11-3-intro", "kind": "intro"},
+    {"id": "th11-3-clear", "kind": "clear"}
+   ],
+   "chapterMarks": [84760, 84896],
+   "files": [
+    {
+     "layout": "1afe5900",
+     "size": 85304,
+     "regions": [
+      {"at": 1964},
+      {"at": 4392, "section": "th11-3-boss-1"},
+      {"at": 4916},
+      {"at": 6532, "section": "th11-3-boss-3"},
+      {"at": 7680},
+      {"at": 10996, "section": "th11-3-boss-5"},
+      {"at": 12040},
+      {"at": 12880, "section": "th11-3-boss-2"},
+      {"at": 13628},
+      {"at": 17400, "section": "th11-3-boss-4"},
+      {"at": 18928},
+      {"at": 25412, "section": "th11-3-boss-6"},
+      {"at": 27476},
+      {"at": 45592, "section": "th11-3-midboss-1"},
+      {"at": 46212, "section": "th11-3-midboss-1"},
+      {"at": 46772, "section": "th11-3-midboss-2"},
+      {"at": 47128, "section": "th11-3-midboss-2"},
+      {"at": 47436},
+      {"at": 48456, "idle": true},
+      {"at": 48600},
+      {"at": 49084, "idle": true},
+      {"at": 49316, "section": "th11-3-midboss-3"},
+      {"at": 54196},
+      {"at": 60136, "called": true},
+      {"at": 62268, "called": true},
+      {"at": 62900},
+      {"at": 64012, "called": true},
+      {"at": 65200, "called": true},
+      {"at": 65812, "called": true},
+      {"at": 66804, "called": true},
+      {"at": 68328},
+      {"at": 84552, "script": true}
+     ],
+     "calls": [[84728, 60136], [84760, 62268], [84844, 64012], [84980, 65200], [85012, 65812], [85044, 66804]]
+    },
+    {"layout": "052a4afc", "size": 1756, "regions": [{"at": 160}], "calls": []}
+   ]
+  },
+  {
+   "stage": 4,
+   "sections": [
+    {"id": "th11-4-chapter-1", "kind": "chapter", "thprac": "4-1"},
+    {"id": "th11-4-chapter-2", "kind": "chapter", "thprac": "4-2"},
+    {"id": "th11-4-chapter-3", "kind": "chapter", "thprac": "4-3"},
+    {"id": "th11-4-chapter-4", "kind": "chapter", "thprac": "4-4"},
+    {"id": "th11-4-chapter-5", "kind": "chapter", "thprac": "4-5"},
+    {"id": "th11-4-chapter-6", "kind": "chapter", "thprac": "4-6"},
+    {"id": "th11-4-chapter-7", "kind": "chapter", "thprac": "4-7"},
+    {"id": "th11-4-midboss-1", "kind": "midboss", "thprac": "TH11_ST4_MID1"},
+    {"id": "th11-4-midboss-2", "kind": "midboss", "thprac": "TH11_ST4_MID2"},
+    {"id": "th11-4-boss-1", "kind": "boss", "thprac": "TH11_ST4_BOSS1"},
+    {"id": "th11-4-boss-2", "kind": "boss", "thprac": "TH11_ST4_BOSS2", "spells": {"E": 42, "N": 43, "H": 44, "L": 45}},
+    {"id": "th11-4-boss-3", "kind": "boss", "thprac": "TH11_ST4_BOSS3"},
+    {"id": "th11-4-boss-4-reimu-a", "kind": "boss", "thprac": "TH11_ST4_RA1", "spells": {"E": 46, "N": 47, "H": 48, "L": 49}},
+    {"id": "th11-4-boss-5-reimu-a", "kind": "boss", "thprac": "TH11_ST4_RA2", "spells": {"E": 50, "N": 51, "H": 52, "L": 53}},
+    {"id": "th11-4-boss-6-reimu-a", "kind": "boss", "thprac": "TH11_ST4_RA3", "spells": {"E": 54, "N": 55, "H": 56, "L": 57}},
+    {"id": "th11-4-boss-4-reimu-b", "kind": "boss", "thprac": "TH11_ST4_RB1", "spells": {"E": 58, "N": 59, "H": 60, "L": 61}},
+    {"id": "th11-4-boss-5-reimu-b", "kind": "boss", "thprac": "TH11_ST4_RB2", "spells": {"E": 62, "N": 63, "H": 64, "L": 65}},
+    {"id": "th11-4-boss-6-reimu-b", "kind": "boss", "thprac": "TH11_ST4_RB3", "spells": {"E": 66, "N": 67, "H": 68, "L": 69}},
+    {"id": "th11-4-boss-4-reimu-c", "kind": "boss", "thprac": "TH11_ST4_RC1", "spells": {"E": 70, "N": 71, "H": 72, "L": 73}},
+    {"id": "th11-4-boss-5-reimu-c", "kind": "boss", "thprac": "TH11_ST4_RC2", "spells": {"E": 74, "N": 75, "H": 76, "L": 77}},
+    {"id": "th11-4-boss-6-reimu-c", "kind": "boss", "thprac": "TH11_ST4_RC3", "spells": {"E": 78, "N": 79, "H": 80, "L": 81}},
+    {"id": "th11-4-boss-4-marisa-a", "kind": "boss", "thprac": "TH11_ST4_MA1", "spells": {"E": 82, "N": 83, "H": 84, "L": 85}},
+    {"id": "th11-4-boss-5-marisa-a", "kind": "boss", "thprac": "TH11_ST4_MA2", "spells": {"E": 86, "N": 87, "H": 88, "L": 89}},
+    {"id": "th11-4-boss-6-marisa-a", "kind": "boss", "thprac": "TH11_ST4_MA3", "spells": {"E": 90, "N": 91, "H": 92, "L": 93}},
+    {"id": "th11-4-boss-4-marisa-b", "kind": "boss", "thprac": "TH11_ST4_MB1", "spells": {"E": 94, "N": 95, "H": 96, "L": 97}},
+    {"id": "th11-4-boss-5-marisa-b", "kind": "boss", "thprac": "TH11_ST4_MB2", "spells": {"E": 98, "N": 99, "H": 100, "L": 101}},
+    {"id": "th11-4-boss-6-marisa-b", "kind": "boss", "thprac": "TH11_ST4_MB3", "spells": {"E": 102, "N": 103, "H": 104, "L": 105}},
+    {"id": "th11-4-boss-4-marisa-c", "kind": "boss", "thprac": "TH11_ST4_MC1", "spells": {"E": 106, "N": 107, "H": 108, "L": 109}},
+    {"id": "th11-4-boss-5-marisa-c", "kind": "boss", "thprac": "TH11_ST4_MC2", "spells": {"E": 110, "N": 111, "H": 112, "L": 113}},
+    {"id": "th11-4-boss-6-marisa-c", "kind": "boss", "thprac": "TH11_ST4_MC3", "spells": {"E": 114, "N": 115, "H": 116, "L": 117}},
+    {"id": "th11-4-intro", "kind": "intro"},
+    {"id": "th11-4-clear", "kind": "clear"}
+   ],
+   "chapterMarks": [63476, 63560, 63696, 63728, 63864, 63916],
+   "files": [
+    {
+     "layout": "ddaa61b3",
+     "size": 64564,
+     "regions": [
+      {"at": 1832},
+      {"at": 4388, "section": "th11-4-boss-1"},
+      {"at": 5024},
+      {"at": 11480, "section": "th11-4-boss-3"},
+      {"at": 12652},
+      {"at": 18204, "section": "th11-4-boss-2"},
+      {"at": 19432},
+      {"at": 31096, "section": "th11-4-midboss-1"},
+      {"at": 32448, "section": "th11-4-midboss-2"},
+      {"at": 33508},
+      {"at": 37384, "called": true},
+      {"at": 37864, "called": true},
+      {"at": 38344, "called": true},
+      {"at": 38464, "called": true},
+      {"at": 38584, "called": true},
+      {"at": 39180, "called": true},
+      {"at": 40096, "called": true},
+      {"at": 41052},
+      {"at": 42232, "called": true},
+      {"at": 43308, "called": true},
+      {"at": 45568, "called": true},
+      {"at": 45756, "called": true},
+      {"at": 46244},
+      {"at": 63276, "script": true}
+     ],
+     "calls": [
+      [63392, 37384],
+      [63424, 38344],
+      [63508, 38584],
+      [63560, 42232],
+      [63632, 37864],
+      [63664, 38464],
+      [63696, 43308],
+      [63728, 45568],
+      [63812, 39180],
+      [63864, 42232],
+      [63916, 45756],
+      [64332, 40096],
+      [64364, 42232],
+      [64396, 43308],
+      [64428, 45568]
+     ]
+    },
+    {"layout": "052a4afc", "size": 1756, "regions": [{"at": 160}], "calls": []},
+    {
+     "layout": "971c3861",
+     "size": 11024,
+     "regions": [
+      {"at": 240, "section": "th11-4-boss-4-reimu-a"},
+      {"at": 996, "section": "th11-4-boss-5-reimu-a"},
+      {"at": 2064},
+      {"at": 6812, "section": "th11-4-boss-6-reimu-a"},
+      {"at": 7756}
+     ],
+     "calls": []
+    },
+    {
+     "layout": "da8eea7d",
+     "size": 14552,
+     "regions": [
+      {"at": 316, "section": "th11-4-boss-4-reimu-b"},
+      {"at": 1244},
+      {"at": 7104, "section": "th11-4-boss-5-reimu-b"},
+      {"at": 8224},
+      {"at": 12504, "section": "th11-4-boss-6-reimu-b"},
+      {"at": 13904}
+     ],
+     "calls": []
+    },
+    {
+     "layout": "c84fb207",
+     "size": 16196,
+     "regions": [
+      {"at": 252, "section": "th11-4-boss-4-reimu-c"},
+      {"at": 2812},
+      {"at": 6832, "section": "th11-4-boss-5-reimu-c"},
+      {"at": 7836},
+      {"at": 11244, "section": "th11-4-boss-6-reimu-c"},
+      {"at": 13520}
+     ],
+     "calls": []
+    },
+    {
+     "layout": "176c00a1",
+     "size": 13312,
+     "regions": [
+      {"at": 356, "section": "th11-4-boss-4-marisa-a"},
+      {"at": 1268},
+      {"at": 4088, "section": "th11-4-boss-5-marisa-a"},
+      {"at": 6164},
+      {"at": 8556, "section": "th11-4-boss-6-marisa-a"},
+      {"at": 10616}
+     ],
+     "calls": []
+    },
+    {
+     "layout": "245192bb",
+     "size": 9584,
+     "regions": [
+      {"at": 252, "section": "th11-4-boss-4-marisa-b"},
+      {"at": 1960, "section": "th11-4-boss-5-marisa-b"},
+      {"at": 4352},
+      {"at": 4764, "section": "th11-4-boss-6-marisa-b"},
+      {"at": 6128}
+     ],
+     "calls": []
+    },
+    {
+     "layout": "3108e635",
+     "size": 13956,
+     "regions": [
+      {"at": 228},
+      {"at": 3252, "section": "th11-4-boss-4-marisa-c"},
+      {"at": 4396},
+      {"at": 6652, "section": "th11-4-boss-5-marisa-c"},
+      {"at": 8232},
+      {"at": 10792, "section": "th11-4-boss-6-marisa-c"}
+     ],
+     "calls": []
+    }
+   ]
+  },
+  {
+   "stage": 5,
+   "sections": [
+    {"id": "th11-5-chapter-1", "kind": "chapter", "thprac": "5-1"},
+    {"id": "th11-5-chapter-2", "kind": "chapter", "thprac": "5-2"},
+    {"id": "th11-5-chapter-3", "kind": "chapter", "thprac": "5-3"},
+    {"id": "th11-5-chapter-4", "kind": "chapter", "thprac": "5-4"},
+    {"id": "th11-5-chapter-5", "kind": "chapter", "thprac": "5-5"},
+    {"id": "th11-5-chapter-6", "kind": "chapter", "thprac": "5-6"},
+    {"id": "th11-5-midboss-1", "kind": "midboss", "thprac": "TH11_ST5_MID1"},
+    {"id": "th11-5-midboss-2", "kind": "midboss", "thprac": "TH11_ST5_MID2"},
+    {"id": "th11-5-midboss-3", "kind": "midboss", "thprac": "TH11_ST5_MID3", "spells": {"E": 118, "N": 119, "H": 120, "L": 121}},
+    {"id": "th11-5-boss-1", "kind": "boss", "thprac": "TH11_ST5_BOSS1"},
+    {"id": "th11-5-boss-2", "kind": "boss", "thprac": "TH11_ST5_BOSS2", "spells": {"E": 122, "N": 123, "H": 124, "L": 125}},
+    {"id": "th11-5-boss-3", "kind": "boss", "thprac": "TH11_ST5_BOSS3"},
+    {"id": "th11-5-boss-4", "kind": "boss", "thprac": "TH11_ST5_BOSS4", "spells": {"E": 126, "N": 127, "H": 128, "L": 129}},
+    {"id": "th11-5-boss-5", "kind": "boss", "thprac": "TH11_ST5_BOSS5"},
+    {"id": "th11-5-boss-6", "kind": "boss", "thprac": "TH11_ST5_BOSS6", "spells": {"E": 130, "N": 131, "H": 132, "L": 133}},
+    {"id": "th11-5-boss-7", "kind": "boss", "thprac": "TH11_ST5_BOSS7", "spells": {"E": 134, "N": 135, "H": 136, "L": 137}},
+    {"id": "th11-5-intro", "kind": "intro"},
+    {"id": "th11-5-clear", "kind": "clear"}
+   ],
+   "chapterMarks": [26588, 26640, 26744, 26796, 26848],
+   "files": [
+    {
+     "layout": "cfce4667",
+     "size": 27208,
+     "regions": [
+      {"at": 972},
+      {"at": 5284, "called": true},
+      {"at": 7456},
+      {"at": 7936, "called": true},
+      {"at": 8628, "called": true},
+      {"at": 9708},
+      {"at": 10688, "called": true},
+      {"at": 10828, "called": true},
+      {"at": 11316, "called": true},
+      {"at": 14856, "called": true},
+      {"at": 15900},
+      {"at": 26388, "script": true}
+     ],
+     "calls": [[26536, 5284], [26588, 7936], [26640, 8628], [26692, 10688], [26744, 10828], [26796, 11316], [26848, 14856], [26900, 5284]]
+    },
+    {"layout": "052a4afc", "size": 1756, "regions": [{"at": 160}], "calls": []},
+    {
+     "layout": "cc99f559",
+     "size": 20240,
+     "regions": [
+      {"at": 212, "section": "th11-5-midboss-1"},
+      {"at": 980, "section": "th11-5-midboss-1"},
+      {"at": 1356},
+      {"at": 4460, "section": "th11-5-midboss-2"},
+      {"at": 5444},
+      {"at": 8396, "section": "th11-5-midboss-3"},
+      {"at": 17952}
+     ],
+     "calls": []
+    },
+    {
+     "layout": "f13d246c",
+     "size": 46696,
+     "regions": [
+      {"at": 1376},
+      {"at": 3076, "section": "th11-5-boss-1"},
+      {"at": 4000},
+      {"at": 10880, "section": "th11-5-boss-3"},
+      {"at": 12352},
+      {"at": 15212, "section": "th11-5-boss-5"},
+      {"at": 16296},
+      {"at": 18800, "section": "th11-5-boss-2"},
+      {"at": 19704},
+      {"at": 20740, "section": "th11-5-boss-4"},
+      {"at": 21656},
+      {"at": 24732, "section": "th11-5-boss-6"},
+      {"at": 26544},
+      {"at": 29340, "section": "th11-5-boss-7"},
+      {"at": 30636}
+     ],
+     "calls": []
+    }
+   ]
+  },
+  {
+   "stage": 6,
+   "sections": [
+    {"id": "th11-6-chapter-1", "kind": "chapter", "thprac": "6-1"},
+    {"id": "th11-6-chapter-2", "kind": "chapter", "thprac": "6-2"},
+    {"id": "th11-6-chapter-3", "kind": "chapter", "thprac": "6-3"},
+    {"id": "th11-6-chapter-4", "kind": "chapter", "thprac": "6-4"},
+    {"id": "th11-6-chapter-5", "kind": "chapter", "thprac": "6-5"},
+    {"id": "th11-6-chapter-6", "kind": "chapter", "thprac": "6-6"},
+    {"id": "th11-6-midboss-1", "kind": "midboss", "thprac": "TH11_ST6_MID1", "spells": {"E": 138, "N": 139, "H": 140, "L": 141}},
+    {"id": "th11-6-boss-1", "kind": "boss", "thprac": "TH11_ST6_BOSS1"},
+    {"id": "th11-6-boss-2", "kind": "boss", "thprac": "TH11_ST6_BOSS2", "spells": {"E": 142, "N": 143, "H": 144, "L": 145}},
+    {"id": "th11-6-boss-3", "kind": "boss", "thprac": "TH11_ST6_BOSS3"},
+    {"id": "th11-6-boss-4", "kind": "boss", "thprac": "TH11_ST6_BOSS4", "spells": {"E": 146, "N": 147, "H": 148, "L": 149}},
+    {"id": "th11-6-boss-5", "kind": "boss", "thprac": "TH11_ST6_BOSS5"},
+    {"id": "th11-6-boss-6", "kind": "boss", "thprac": "TH11_ST6_BOSS6", "spells": {"E": 150, "N": 151, "H": 152, "L": 153}},
+    {"id": "th11-6-boss-7", "kind": "boss", "thprac": "TH11_ST6_BOSS7"},
+    {"id": "th11-6-boss-8", "kind": "boss", "thprac": "TH11_ST6_BOSS8", "spells": {"E": 154, "N": 155, "H": 156, "L": 157}},
+    {"id": "th11-6-boss-9", "kind": "boss", "thprac": "TH11_ST6_BOSS9", "spells": {"E": 158, "N": 159, "H": 160, "L": 161}},
+    {"id": "th11-6-intro", "kind": "intro"},
+    {"id": "th11-6-clear", "kind": "clear"}
+   ],
+   "chapterMarks": [16660, 16712, 16888, 16940, 16992],
+   "files": [
+    {
+     "layout": "58876b1e",
+     "size": 17300,
+     "regions": [
+      {"at": 644},
+      {"at": 6620, "called": true},
+      {"at": 6972},
+      {"at": 7292, "called": true},
+      {"at": 7644},
+      {"at": 7964, "called": true},
+      {"at": 9688},
+      {"at": 11420, "called": true},
+      {"at": 11772},
+      {"at": 12092, "called": true},
+      {"at": 12444},
+      {"at": 12764, "called": true},
+      {"at": 13080},
+      {"at": 16460, "script": true}
+     ],
+     "calls": [[16608, 6620], [16660, 7292], [16712, 7964], [16888, 11420], [16940, 12092], [16992, 12764]]
+    },
+    {"layout": "052a4afc", "size": 1756, "regions": [{"at": 160}], "calls": []},
+    {
+     "layout": "a751508d",
+     "size": 3948,
+     "regions": [{"at": 112, "section": "th11-6-midboss-1"}, {"at": 844, "section": "th11-6-midboss-1"}, {"at": 2016}],
+     "calls": []
+    },
+    {
+     "layout": "41d37260",
+     "size": 46500,
+     "regions": [
+      {"at": 804},
+      {"at": 1324, "section": "th11-6-boss-1"},
+      {"at": 1764},
+      {"at": 2484, "section": "th11-6-boss-3"},
+      {"at": 4804},
+      {"at": 6280, "section": "th11-6-boss-5"},
+      {"at": 7376},
+      {"at": 8800, "section": "th11-6-boss-7"},
+      {"at": 11120},
+      {"at": 12596, "section": "th11-6-boss-2"},
+      {"at": 15788},
+      {"at": 18980, "section": "th11-6-boss-4"},
+      {"at": 20036},
+      {"at": 24324, "section": "th11-6-boss-6"},
+      {"at": 25540},
+      {"at": 30120, "section": "th11-6-boss-8"},
+      {"at": 31740},
+      {"at": 35720, "section": "th11-6-boss-9"},
+      {"at": 38492}
+     ],
+     "calls": []
+    }
+   ]
+  },
+  {
+   "stage": 7,
+   "sections": [
+    {"id": "th11-ex-chapter-1", "kind": "chapter", "thprac": "7-1"},
+    {"id": "th11-ex-chapter-2", "kind": "chapter", "thprac": "7-2"},
+    {"id": "th11-ex-chapter-3", "kind": "chapter", "thprac": "7-3"},
+    {"id": "th11-ex-chapter-4", "kind": "chapter", "thprac": "7-4"},
+    {"id": "th11-ex-chapter-5", "kind": "chapter", "thprac": "7-5"},
+    {"id": "th11-ex-chapter-6", "kind": "chapter", "thprac": "7-6"},
+    {"id": "th11-ex-chapter-7", "kind": "chapter", "thprac": "7-7"},
+    {"id": "th11-ex-midboss-1", "kind": "midboss", "thprac": "TH11_ST7_MID1", "spells": {"X": 162}},
+    {"id": "th11-ex-midboss-2", "kind": "midboss", "thprac": "TH11_ST7_MID2", "spells": {"X": 163}},
+    {"id": "th11-ex-midboss-3", "kind": "midboss", "thprac": "TH11_ST7_MID3", "spells": {"X": 164}},
+    {"id": "th11-ex-boss-1", "kind": "boss", "thprac": "TH11_ST7_END_NS1"},
+    {"id": "th11-ex-boss-2", "kind": "boss", "thprac": "TH11_ST7_END_S1", "spells": {"X": 165}},
+    {"id": "th11-ex-boss-3", "kind": "boss", "thprac": "TH11_ST7_END_NS2"},
+    {"id": "th11-ex-boss-4", "kind": "boss", "thprac": "TH11_ST7_END_S2", "spells": {"X": 166}},
+    {"id": "th11-ex-boss-5", "kind": "boss", "thprac": "TH11_ST7_END_NS3"},
+    {"id": "th11-ex-boss-6", "kind": "boss", "thprac": "TH11_ST7_END_S3", "spells": {"X": 167}},
+    {"id": "th11-ex-boss-7", "kind": "boss", "thprac": "TH11_ST7_END_NS4"},
+    {"id": "th11-ex-boss-8", "kind": "boss", "thprac": "TH11_ST7_END_S4", "spells": {"X": 168}},
+    {"id": "th11-ex-boss-9", "kind": "boss", "thprac": "TH11_ST7_END_NS5"},
+    {"id": "th11-ex-boss-10", "kind": "boss", "thprac": "TH11_ST7_END_S5", "spells": {"X": 169}},
+    {"id": "th11-ex-boss-11", "kind": "boss", "thprac": "TH11_ST7_END_NS6"},
+    {"id": "th11-ex-boss-12", "kind": "boss", "thprac": "TH11_ST7_END_S6", "spells": {"X": 170}},
+    {"id": "th11-ex-boss-13", "kind": "boss", "thprac": "TH11_ST7_END_NS7"},
+    {"id": "th11-ex-boss-14", "kind": "boss", "thprac": "TH11_ST7_END_S7", "spells": {"X": 171}},
+    {"id": "th11-ex-boss-15", "kind": "boss", "thprac": "TH11_ST7_END_NS8"},
+    {"id": "th11-ex-boss-16", "kind": "boss", "thprac": "TH11_ST7_END_S8", "spells": {"X": 172}},
+    {"id": "th11-ex-boss-17", "kind": "boss", "thprac": "TH11_ST7_END_S9", "spells": {"X": 173}},
+    {"id": "th11-ex-boss-18", "kind": "boss", "thprac": "TH11_ST7_END_S10", "spells": {"X": 174}},
+    {"id": "th11-ex-intro", "kind": "intro"},
+    {"id": "th11-ex-clear", "kind": "clear"}
+   ],
+   "chapterMarks": [19528, 19580, 19684, 19836, 19888, 19940],
+   "files": [
+    {
+     "layout": "604f1bf6",
+     "size": 20492,
+     "regions": [
+      {"at": 696},
+      {"at": 5828, "called": true},
+      {"at": 6580, "called": true},
+      {"at": 7028, "called": true},
+      {"at": 7128, "called": true},
+      {"at": 8908, "called": true},
+      {"at": 9620, "called": true},
+      {"at": 11400, "called": true},
+      {"at": 12728, "called": true},
+      {"at": 13632},
+      {"at": 19348, "script": true}
+     ],
+     "calls": [[19476, 5828], [19528, 6580], [19580, 7028], [19632, 7128], [19684, 8908], [19836, 9620], [19888, 11400], [19940, 7128], [19972, 12728]]
+    },
+    {"layout": "052a4afc", "size": 1756, "regions": [{"at": 160}], "calls": []},
+    {
+     "layout": "4813f918",
+     "size": 14940,
+     "regions": [
+      {"at": 272, "section": "th11-ex-midboss-1"},
+      {"at": 956, "section": "th11-ex-midboss-1"},
+      {"at": 3160},
+      {"at": 5908, "section": "th11-ex-midboss-2"},
+      {"at": 7056},
+      {"at": 8080, "section": "th11-ex-midboss-3"},
+      {"at": 9264}
+     ],
+     "calls": []
+    },
+    {
+     "layout": "b5a0cd10",
+     "size": 65300,
+     "regions": [
+      {"at": 1084},
+      {"at": 1648, "section": "th11-ex-boss-1"},
+      {"at": 2220},
+      {"at": 3804, "section": "th11-ex-boss-3"},
+      {"at": 4792},
+      {"at": 5572, "section": "th11-ex-boss-5"},
+      {"at": 6656},
+      {"at": 7460, "section": "th11-ex-boss-7"},
+      {"at": 8624},
+      {"at": 10208, "section": "th11-ex-boss-9"},
+      {"at": 11180},
+      {"at": 12752, "section": "th11-ex-boss-11"},
+      {"at": 13720},
+      {"at": 14524, "section": "th11-ex-boss-13"},
+      {"at": 15604},
+      {"at": 16752, "section": "th11-ex-boss-15"},
+      {"at": 17832},
+      {"at": 18980, "section": "th11-ex-boss-2"},
+      {"at": 20328, "section": "th11-ex-boss-18"},
+      {"at": 22668},
+      {"at": 29896, "section": "th11-ex-boss-4"},
+      {"at": 30920},
+      {"at": 32896, "section": "th11-ex-boss-6"},
+      {"at": 33964},
+      {"at": 34660, "section": "th11-ex-boss-8"},
+      {"at": 35816},
+      {"at": 37176, "section": "th11-ex-boss-10"},
+      {"at": 38856},
+      {"at": 42280, "section": "th11-ex-boss-12"},
+      {"at": 45752},
+      {"at": 46620, "section": "th11-ex-boss-14"},
+      {"at": 47948},
+      {"at": 50128, "section": "th11-ex-boss-16"},
+      {"at": 53676},
+      {"at": 55036, "section": "th11-ex-boss-17"},
+      {"at": 58740}
+     ],
+     "calls": []
+    }
+   ]
+  }
+ ],
+ "history": [{"version": 1, "changes": []}]
+}
