@@ -6,7 +6,7 @@ import unittest
 import check_docs
 import check_public
 
-RULES = check_public.PUBLIC_RULES + check_public.parse_patterns("# 説明\n秘密の語\tsecret-?word\n")
+RULES = check_public.PUBLIC_RULES + check_public.parse_patterns("# comment\nsecret term\tsecret-?word\n")
 
 
 class ScanTest(unittest.TestCase):
@@ -17,22 +17,22 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(self.names("a.md", "%APPDATA%\\throse /home/runner/work 1.2.3.4".encode()), "")
 
     def test_found(self):
-        self.assertIn("秘密の語", self.names("a.md", b"x\nSecretWord"))
-        self.assertIn("ファイル名", self.names("secret-word.md", b""))
-        self.assertIn("プライベート IP", self.names("a.md", b"192.168" + b".1.2"))
-        self.assertIn("フォルダのパス", self.names("a.md", b"/home" + b"/someone/x"))
-        self.assertIn("フォルダのパス", self.names("a.md", b"C:\\Users" + b"\\someone"))
+        self.assertIn("secret term", self.names("a.md", b"x\nSecretWord"))
+        self.assertIn("file name", self.names("secret-word.md", b""))
+        self.assertIn("private IP", self.names("a.md", b"192.168" + b".1.2"))
+        self.assertIn("user folder", self.names("a.md", b"/home" + b"/someone/x"))
+        self.assertIn("user folder", self.names("a.md", b"C:\\Users" + b"\\someone"))
 
     def test_game_data(self):
-        self.assertIn("拡張子", self.names("x/ST01.ECL", b""))
+        self.assertIn("extension", self.names("x/ST01.ECL", b""))
         self.assertIn("ECL", self.names("renamed.bin", b"SCPT\x01"))
-        self.assertIn("大きすぎる", self.names("a.bin", b"\0" * (check_public.MAX_BYTES + 1)))
+        self.assertIn("too large", self.names("a.bin", b"\0" * (check_public.MAX_BYTES + 1)))
 
     def test_match_is_not_printed(self):
         self.assertNotIn("SecretWord", self.names("a.md", b"SecretWord"))
 
     def test_pattern_list_must_be_usable(self):
-        for bad in ("", "# だけ\n", "タブが無い行\n"):
+        for bad in ("", "# only a comment\n", "a line without a tab\n"):
             with self.assertRaises(SystemExit):
                 check_public.parse_patterns(bad)
 
@@ -42,7 +42,7 @@ class ScanTest(unittest.TestCase):
 
 
 class HistoryTest(unittest.TestCase):
-    """後のコミットで消したファイルと、コミットメッセージも見つける"""
+    """Files deleted by a later commit and commit messages must be found too."""
 
     def test_removed_file_and_message(self):
         with tempfile.TemporaryDirectory() as d:
@@ -69,7 +69,7 @@ class HistoryTest(unittest.TestCase):
                 os.environ.clear()
                 os.environ.update(saved)
             self.assertIn("日本語.txt:1", found)
-            self.assertIn("メッセージ", found)
+            self.assertIn("message of commit", found)
 
 
 class DocsTest(unittest.TestCase):
@@ -82,10 +82,10 @@ class DocsTest(unittest.TestCase):
         self.assertEqual(self.check("README.md", "[a](docs/design.md#1-概要) §1.1 [b](https://example.com/#x)"), "")
 
     def test_broken(self):
-        self.assertIn("リンク先が無い", self.check("README.md", "[a](nai.md)"))
-        self.assertIn("見出しが無い", self.check("README.md", "[a](docs/design.md#nai)"))
+        self.assertIn("link target not found", self.check("README.md", "[a](nai.md)"))
+        self.assertIn("heading not found", self.check("README.md", "[a](docs/design.md#nai)"))
         self.assertIn("§9", self.check("README.md", "§9"))
-        self.assertIn("大きすぎる", self.check("mod/AGENTS.md", "x\n" * 101))
+        self.assertIn("too large", self.check("mod/AGENTS.md", "x\n" * 101))
 
 
 if __name__ == "__main__":

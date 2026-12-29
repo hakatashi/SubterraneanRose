@@ -1,11 +1,11 @@
 #!/bin/bash
-# push の前の検査を入れる。clone したら最初に1回実行する。引数は、公開してはならない語の一覧のパス。
+# Install the pre-push check. Run once after cloning. The argument is the path to the list of forbidden words.
 #
-# worktree からの push でも動くよう、.git の中にフックのフォルダを作り、core.hooksPath を絶対パスで向ける。
-# グローバルの core.hooksPath を使っている人のフックは、写し(シンボリックリンク)を通してそのまま動かす。
+# The hooks live in a folder inside .git, and core.hooksPath points to it with an absolute path, so that
+# they also run for pushes from a worktree. Hooks from a global core.hooksPath keep working via symlinks.
 set -euo pipefail
-list=$(realpath -e "${1:?公開してはならない語の一覧のパスを指定する}")
-command -v gitleaks >/dev/null || { echo "gitleaks が要る" >&2; exit 1; }
+list=$(realpath -e "${1:?specify the path to the list of forbidden words}")
+command -v gitleaks >/dev/null || { echo "gitleaks is required" >&2; exit 1; }
 hooks="$(git rev-parse --path-format=absolute --git-common-dir)/subrose-hooks"
 rm -rf "$hooks"
 mkdir -p "$hooks"
@@ -24,4 +24,4 @@ HOOK
 chmod +x "$hooks/pre-push"
 git config core.hooksPath "$hooks"
 git config subrose.privatePatterns "$list"
-echo "フックを入れた: $hooks"
+echo "Installed hooks: $hooks"
