@@ -95,13 +95,14 @@ class MessagesTest(unittest.TestCase):
         return " ".join(check_messages.check("m", {"ja": ja, "en": en, "zh-Hans": zh}))
 
     def test_ok(self):
-        self.assertEqual(self.check({"a": "{n} x {m}"}, {"a": "{m} y {n}"}, {"a": "{n}{m}"}), "")
+        self.assertEqual(self.check({"a": "{{n}} x %{m}"}, {"a": "%{m} y {{n}}"}, {"a": "{{n}}%{m}"}), "")
 
     def test_broken(self):
         self.assertIn("zh-Hans.json not found", self.check({"a": "x"}, {"a": "x"}, None))
         self.assertIn("missing or empty in en", self.check({"a": "x"}, {}, {"a": "x"}))
         self.assertIn("missing or empty in zh-Hans", self.check({"a": "x"}, {"a": "x"}, {"a": " "}))
-        self.assertIn("variables differ", self.check({"a": "{n}"}, {"a": "{n}"}, {"a": "{m}"}))
+        self.assertIn("variables differ", self.check({"a": "{{n}}"}, {"a": "{{ n, number }}"}, {"a": "{{m}}"}))
+        self.assertIn("variables differ", self.check({"a": "%{n}"}, {"a": "%{n}"}, {"a": "%{m}"}))
 
 
 class VersionsTest(unittest.TestCase):

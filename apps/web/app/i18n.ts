@@ -1,12 +1,22 @@
+import i18next from "i18next";
+import { initReactI18next } from "react-i18next";
 import en from "./messages/en.json";
 import ja from "./messages/ja.json";
 import zhHans from "./messages/zh-Hans.json";
 
-const messages = { ja, en, "zh-Hans": zhHans };
-export type Locale = keyof typeof messages;
-export type MessageKey = keyof typeof ja;
+export type Locale = "ja" | "en" | "zh-Hans";
 
-/** Choose a locale from the browser's preference list. Only Simplified Chinese is available for now. */
+declare module "i18next" {
+  interface CustomTypeOptions {
+    resources: { translation: typeof ja };
+    keySeparator: false;
+  }
+}
+
+/**
+ * Choose a locale from the browser's preference list. Only Simplified Chinese is available for now.
+ * i18next would look for exact matches first, and choose English for ["zh-CN", "en"].
+ */
 export function pickLocale(preferred: readonly string[]): Locale {
   for (const tag of preferred) {
     const language = tag.toLowerCase().split("-")[0];
@@ -16,6 +26,14 @@ export function pickLocale(preferred: readonly string[]): Locale {
   return "en";
 }
 
-export function translate(locale: Locale, key: MessageKey, vars: Record<string, string | number> = {}): string {
-  return messages[locale][key].replace(/\{(\w+)\}/g, (whole, name: string) => String(vars[name] ?? whole));
-}
+i18next.use(initReactI18next).init({
+  // The pages are prerendered in Japanese. The browser switches the language after hydration.
+  lng: "ja",
+  fallbackLng: "en",
+  resources: { ja: { translation: ja }, en: { translation: en }, "zh-Hans": { translation: zhHans } },
+  keySeparator: false, // Keys such as "site.subtitle" are flat.
+  initAsync: false,
+  interpolation: { escapeValue: false }, // React escapes the text.
+});
+
+export default i18next;

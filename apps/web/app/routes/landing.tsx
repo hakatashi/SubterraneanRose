@@ -1,20 +1,13 @@
-import { useEffect, useState } from "react";
-import { type Locale, pickLocale, translate } from "../i18n.ts";
+import { useTranslation } from "react-i18next";
 
 export default function Landing() {
-  // The page is prerendered in Japanese and switches after hydration.
-  const [locale, setLocale] = useState<Locale>("ja");
-  useEffect(() => {
-    const picked = pickLocale(navigator.languages);
-    setLocale(picked);
-    document.documentElement.lang = picked;
-  }, []);
+  const { t } = useTranslation();
   return (
     <main>
       <h1>SubterraneanRose</h1>
-      <p>{translate(locale, "site.subtitle")}</p>
-      <p>{translate(locale, "landing.status")}</p>
-      <footer>{translate(locale, "footer.fanwork")}</footer>
+      <p>{t("site.subtitle")}</p>
+      <p>{t("landing.status")}</p>
+      <footer>{t("footer.fanwork")}</footer>
     </main>
   );
 }

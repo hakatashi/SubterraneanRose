@@ -10,7 +10,8 @@ import sys
 from pathlib import Path
 
 LOCALES = ("ja", "en", "zh-Hans")
-VARIABLE = re.compile(r"\{(\w+)\}")
+# {{name}} and {{name, format}} for i18next, %{name} for rust-i18n
+VARIABLE = re.compile(r"\{\{\s*(\w+)\s*(?:,[^}]*)?\}\}|%\{(\w+)\}")
 
 
 def check(name, tables):

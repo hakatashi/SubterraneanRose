@@ -2,5 +2,5 @@
   "site.subtitle": "东方通关记录追踪",
   "landing.status": "正在开发中，目前尚无可用的内容。",
   "footer.fanwork": "本站为东方Project的二次创作，与上海爱丽丝幻乐团无关。",
-  "footer.version": "版本 {version}"
+  "footer.version": "版本 {{version}}"
 }
