@@ -1,10 +1,10 @@
-"""Check that the section tables are consistent. Run by `python3 -m unittest discover -s scripts`."""
+"""Check that the section tables are consistent. Run by `pnpm --filter @subrose/sections test`."""
 import json
 import re
 import unittest
 from pathlib import Path
 
-FOLDER = Path(__file__).resolve().parent.parent / "packages" / "sections"
+FOLDER = Path(__file__).resolve().parent
 ID = re.compile(r"th\d+-(\d|ex)-((chapter|midboss|boss)-\d+(-[a-z]+(-[a-z])?)?|intro|clear)")
 MARKS = {"script", "called", "section", "idle"}
 # Everything allowed in the tables. Names used inside the game must not get in under a new key.

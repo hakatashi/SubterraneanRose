@@ -34,6 +34,9 @@ jobs:
       - name: Test the check scripts
         run: python3 -m unittest discover -s scripts
 
+      - name: Test the section tables
+        run: python3 -m unittest discover -s packages/sections
+
       - name: Check for things that must not be published
         env:
           PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
