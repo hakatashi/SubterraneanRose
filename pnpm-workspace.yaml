@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+# Avoid packages published within the last 7 days (in minutes).
+minimumReleaseAge: 10080

@@ -17,7 +17,15 @@
 scripts/setup-hooks.sh <公開してはならない語の一覧>   # clone したら最初に1回。push の前の検査を入れる
 python3 -m unittest discover -s scripts             # 検査スクリプトのテスト
 python3 scripts/check_docs.py                       # 文書の検査
+python3 scripts/check_messages.py                   # 画面の文言が、日本語・英語・中国語でそろっているか
+
+pnpm install && pnpm typecheck && pnpm test && pnpm build   # ウェブ(apps/web)
+cargo test                                                  # 送信プログラム(sender)
+make -C mod test                                            # MOD(mod)。mingw-w64 でビルドし、Wine で DLL の読み込みを確かめる
 ```
+
+ウェブを手元で動かすには、`apps/web` で `pnpm dev:worker` と `pnpm dev` を並べて起動する。
+使うバージョンは `.node-version`、`package.json`、`rust-toolchain.toml` にある。
 
 ## ライセンス
 
