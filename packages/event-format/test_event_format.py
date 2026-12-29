@@ -1,12 +1,12 @@
-"""Read the samples of the event log. Run by `python3 -m unittest discover -s scripts`.
+"""Read the samples of the event log. Run by `pnpm --filter @subrose/event-format test`.
 
-read_log() follows packages/event-format/README.md as directly as possible. It is not used by the product.
+read_log() follows README.md as directly as possible. It is not used by the product.
 """
 import json
 import unittest
 from pathlib import Path
 
-SAMPLES = Path(__file__).resolve().parent.parent / "packages" / "event-format" / "samples"
+SAMPLES = Path(__file__).resolve().parent / "samples"
 REQUIRED = {"run", "kind", "game", "exe", "mod", "loader", "tools", "started", "difficulty", "character", "shot", "initial",
             "score_unit", "sample"}
 REASONS = {"clear", "gameover", "retry", "title", "exit", "unknown"}
