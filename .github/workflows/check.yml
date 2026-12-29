@@ -45,6 +45,9 @@ jobs:
       - name: Check messages
         run: python3 scripts/check_messages.py
 
+      - name: Check tool versions
+        run: python3 scripts/check_versions.py
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -55,12 +58,13 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: .node-version
+          node-version-file: .tool-versions
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run typecheck
-      - run: pnpm run test
-      - run: pnpm run build
+      # The other packages have their own jobs.
+      - run: pnpm --filter @subrose/web run typecheck
+      - run: pnpm --filter @subrose/web run test
+      - run: pnpm --filter @subrose/web run build
       - name: Bundle the Worker without deploying it
         run: pnpm --filter @subrose/web exec wrangler deploy --dry-run
 

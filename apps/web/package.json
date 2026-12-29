@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "build": "react-router build",
-    "dev": "react-router dev --port 5173",
-    "dev:worker": "wrangler dev --port 8787",
+    "dev": "pnpm run \"/^dev:/\"",
+    "dev:web": "react-router dev --port 5173",
+    "dev:worker": "node -e \"fs.mkdirSync('build/client', { recursive: true })\" && wrangler dev --port 8787",
     "typecheck": "react-router typegen && tsc",
     "test": "vitest run"
   },

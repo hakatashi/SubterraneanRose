@@ -8,5 +8,4 @@ dist/
 !.env.example
 .dev.vars*
 __pycache__/
-.tool-versions
 .react-router/
