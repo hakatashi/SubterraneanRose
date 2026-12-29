@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the messages of all languages have the same keys and the same variables.
 
-Every folder named "messages" must have one flat JSON file per language.
+Every folder named "locales" must have one flat JSON file per language.
 """
 import json
 import re
@@ -31,7 +31,7 @@ def check(name, tables):
 def main():
     root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, text=True, check=True).stdout.strip())
     files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", "*.json"], cwd=root, stdout=subprocess.PIPE, text=True, check=True).stdout
-    folders = sorted({(root / f).parent for f in files.split("\0") if f and Path(f).parent.name == "messages"})
+    folders = sorted({(root / f).parent for f in files.split("\0") if f and Path(f).parent.name == "locales"})
     if not folders:
         print("No messages found", file=sys.stderr)
         return 1

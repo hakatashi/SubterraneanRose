@@ -1,8 +1,8 @@
 import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
-import en from "./messages/en.json";
-import ja from "./messages/ja.json";
-import zhHans from "./messages/zh-Hans.json";
+import en from "./locales/en.json";
+import ja from "./locales/ja.json";
+import zhHans from "./locales/zh-Hans.json";
 
 export type Locale = "ja" | "en" | "zh-Hans";
 

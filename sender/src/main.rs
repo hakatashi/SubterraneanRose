@@ -3,7 +3,7 @@
 use rust_i18n::t;
 
 // `scripts/check_messages.py` checks that all languages have the same keys.
-rust_i18n::i18n!("messages", fallback = "en");
+rust_i18n::i18n!("locales", fallback = "en");
 
 fn main() {
     // The language is not detected yet.
