@@ -1,0 +1,2 @@
+# The samples test exact bytes.
+packages/event-format/samples/*.log -text

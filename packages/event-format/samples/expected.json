@@ -1,0 +1,11 @@
+{
+  "gameover-continue.log": {"status": "ok", "skipped": 0, "credits": 1, "end": "gameover", "misses": 2, "bombs": 1, "frames": [600, 5100], "previous": null},
+  "continued.log": {"status": "ok", "skipped": 0, "credits": 1, "end": "title", "misses": 0, "bombs": 0, "frames": [9000, 9100], "previous": "01941f29-7c00-7000-8000-000000000001"},
+  "continue-in-place.log": {"status": "ok", "skipped": 0, "credits": 2, "end": "clear", "misses": 1, "bombs": 0, "frames": [100, 900], "previous": null},
+  "crashed.log": {"status": "ok", "skipped": 0, "credits": 1, "end": null, "misses": 1, "bombs": 1, "frames": [600, 2906], "previous": null},
+  "power-loss.log": {"status": "ok", "skipped": 0, "credits": 1, "end": null, "misses": 1, "bombs": 1, "frames": [600, 2906], "previous": null},
+  "damaged.log": {"status": "ok", "skipped": 3, "credits": 1, "end": "gameover", "misses": 2, "bombs": 1, "frames": [600, 5100], "previous": null},
+  "extended.log": {"status": "ok", "skipped": 0, "credits": 1, "end": "title", "misses": 1, "bombs": 1, "frames": [600, 2950], "previous": null},
+  "newer-version.log": {"status": "unsupported_version"},
+  "not-a-log.log": {"status": "invalid"}
+}
