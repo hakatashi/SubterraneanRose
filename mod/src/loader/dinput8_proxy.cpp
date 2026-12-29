@@ -30,10 +30,12 @@ HRESULT WINAPI Proxy_DllRegisterServer() { return S_OK; }
 HRESULT WINAPI Proxy_DllUnregisterServer() { return S_OK; }
 }
 
-BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
+BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID exiting) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(inst);
-        LoaderStart(Route::kProxy);
+        LoaderStartAsync(kThroseProxy, inst);
+    } else if (reason == DLL_PROCESS_DETACH && exiting) {
+        LoaderProcessExit();
     }
     return TRUE;
 }
