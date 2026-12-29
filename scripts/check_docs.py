@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""文書の検査。AGENTS.md の大きさと、Markdown の中のリンク・節の番号の参照切れを調べる。"""
+import os
+import re
+import subprocess
+import sys
+
+MAX_LINES, MAX_BYTES = 100, 8 * 1024
+
+
+def body(text):
+    return re.sub(r"^```.*?^```", "", text, flags=re.S | re.M)
+
+
+def headings(text):
+    return re.findall(r"^#+ (.+)$", body(text), re.M)
+
+
+def anchors(text):
+    return {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in headings(text)}
+
+
+def check(path, text, read):
+    found = []
+    if os.path.basename(path) == "AGENTS.md":
+        lines, size = len(text.splitlines()), len(text.encode())
+        if lines > MAX_LINES or size > MAX_BYTES:
+            found.append(f"{path}: 大きすぎる({lines} 行、{size} バイト)")
+    for link in re.findall(r"\]\(([^)\s]+)\)", body(text)):
+        if re.match(r"[a-z]+:", link):
+            continue
+        target, _, anchor = link.partition("#")
+        full = os.path.normpath(os.path.join(os.path.dirname(path), target)) if target else path
+        dest = text if not target else read(full)
+        if dest is None:
+            found.append(f"{path}: リンク先が無い: {link}")
+        elif anchor and anchor not in anchors(dest):
+            found.append(f"{path}: リンク先の見出しが無い: {link}")
+    # 「§6.1」は、設計書の節の番号とみなす
+    design = read("docs/design.md")
+    numbers = {m.group(1) for h in headings(design or "") if (m := re.match(r"(\d+(?:\.\d+)?)\.? ", h))}
+    found += [f"{path}: 設計書に無い節: §{n}" for n in sorted(set(re.findall(r"§(\d+(?:\.\d+)?)", text)) - numbers)]
+    return found
+
+
+def read_file(path):
+    if os.path.isdir(path):
+        return ""
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def main():
+    os.chdir(subprocess.run(["git", "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, text=True, check=True).stdout.strip())
+    files = subprocess.run(["git", "ls-files", "-z", "*.md"], stdout=subprocess.PIPE, text=True, check=True).stdout.split("\0")
+    found = [f for p in files if p and os.path.exists(p) for f in check(p, read_file(p), read_file)]
+    print("\n".join(found) or "文書に問題は見つからなかった")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,11 @@
+node_modules/
+target/
+build/
+dist/
+.wrangler/
+.env
+.env.*
+!.env.example
+.dev.vars*
+__pycache__/
+.tool-versions
