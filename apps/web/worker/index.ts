@@ -1,9 +1,16 @@
-import { Hono } from "hono";
+import app from "./app.ts";
+import type { DiagnosticsMessage, Env } from "./env.ts";
 
-const app = new Hono();
+export { Notifier } from "./notifier.ts";
 
-// Errors are codes, not sentences. The side that displays them provides the text.
-app.notFound((c) => c.json({ error: "not_found" }, 404));
-app.get("/api/health", (c) => c.json({ ok: true }));
-
-export default app;
+export default {
+  fetch: app.fetch,
+  async queue(batch, env) {
+    for (const message of batch.messages) {
+      const { userId } = message.body;
+      const stored = await env.BUCKET.get(`diagnostics/${userId}`);
+      if (!stored) throw new Error("The object written before sending the message is missing");
+      await env.NOTIFIER.getByName(userId).recordDiagnostics(await stored.text());
+    }
+  },
+} satisfies ExportedHandler<Env, DiagnosticsMessage>;

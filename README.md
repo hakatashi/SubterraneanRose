@@ -34,6 +34,26 @@ MOD のビルドには mingw-w64、テストには Wine が要る。
 Node.js と pnpm のバージョンは `.tool-versions` にあり、`asdf install` で入る。pnpm を更新するときは、`package.json` の `packageManager` も合わせる。
 Rust のバージョンは `rust-toolchain.toml` にあり、rustup が読む。
 
+### ログインを手元で動かす
+
+ログインに関わらない開発には要らない。
+
+```bash
+cp apps/web/.dev.vars.example apps/web/.dev.vars   # 手元用の OAuth クライアントの値を書く
+cd apps/web
+pnpm exec wrangler d1 migrations apply subterranean-rose-dev --local   # 手元の DB に表を作る
+```
+
+http://localhost:5173/login を開く。Google と Discord に登録する戻り先は `http://localhost:5173/api/auth/callback/google` と `…/discord`。
+
+### 検証環境
+
+`main` で CI が通ると、https://subrose-dev.hakatashi.com に自動で反映される。ログインできるのは許可したアカウントだけ。ログイン後の「動作を確認する」で、R2・Queues・Durable Objects がつながっているかを確かめられる。
+
+- Cloudflare の API トークンは、GitHub の Environment `staging` に置く。権限は Workers Scripts・D1・Queues の編集と、R2 の読み取り
+- Worker の秘密の値は `wrangler secret put <名前>` で登録する。必要な名前は `apps/web/wrangler.jsonc` の `secrets` にある。足りなければデプロイが失敗する
+- Better Auth の設定を変えて表が変わるときは、`node scripts/generate-migration.ts` で移行の SQL を作る
+
 ## ライセンス
 
 [Apache License 2.0](LICENSE)

@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  # Stopping a deployment halfway could leave the database ahead of the Worker.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   repository:
@@ -129,3 +130,45 @@ jobs:
       - env:
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
         run: test "$FAILED" = false
+
+  # Only commits that passed all checks reach the staging environment.
+  deploy-staging:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging
+      url: https://subrose-dev.hakatashi.com
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .tool-versions
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      # The secrets are given only to the steps that need them, not to the installed packages.
+      - name: Record the point to which the database can be restored
+        env: &cloudflare
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler d1 time-travel info subterranean-rose-dev
+      # The old Worker keeps running until the next step, so migrations must also work with the old code.
+      - name: Migrate the database
+        env: *cloudflare
+        run: pnpm exec wrangler d1 migrations apply subterranean-rose-dev --remote
+      - name: Deploy
+        env: *cloudflare
+        run: pnpm exec wrangler deploy
+      # The certificate of a new domain takes a while.
+      - name: Check that both domains respond
+        run: |
+          for url in https://subrose-dev.hakatashi.com/api/health https://throse-dev.hakatashi.com/v1/health; do
+            curl -sSf --retry 20 --retry-delay 15 --retry-all-errors --max-time 10 "$url"
+          done

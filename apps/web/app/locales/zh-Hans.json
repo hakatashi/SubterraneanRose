@@ -2,5 +2,18 @@
   "site.subtitle": "东方通关记录追踪",
   "landing.status": "正在开发中，目前尚无可用的内容。",
   "footer.fanwork": "本站为东方Project的二次创作，与上海爱丽丝幻乐团无关。",
-  "footer.version": "版本 {{version}}"
+  "footer.version": "版本 {{version}}",
+  "login.title": "登录",
+  "login.signedIn": "已使用 {{email}} 登录。",
+  "login.signOut": "退出登录",
+  "login.restricted": "本站正在开发中，只有获得许可的账号才能登录。",
+  "login.notAllowed": "该账号未获得许可。",
+  "login.emailNotVerified": "无法使用邮箱未经验证的账号登录。",
+  "login.failed": "登录失败，请重试。",
+  "login.google": "使用 Google 登录",
+  "login.discord": "使用 Discord 登录",
+  "diagnostics.run": "检查运行状况",
+  "diagnostics.running": "正在检查…",
+  "diagnostics.ok": "运行正常。",
+  "diagnostics.failed": "运行异常。"
 }

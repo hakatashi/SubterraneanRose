@@ -1,0 +1,34 @@
+import { expect, test } from "vitest";
+import { experimental_readRawConfig } from "wrangler";
+
+// Everything that the staging environment may use. Anything else, such as a resource of the
+// production environment, fails CI. A new setting has to be added here on purpose.
+const STAGING = {
+  name: "subterranean-rose-dev",
+  workers_dev: false,
+  preview_urls: false,
+  routes: [
+    { pattern: "subrose-dev.hakatashi.com", custom_domain: true },
+    { pattern: "throse-dev.hakatashi.com", custom_domain: true },
+  ],
+  vars: {
+    APP_HOST: "subrose-dev.hakatashi.com",
+    MOD_HOST: "throse-dev.hakatashi.com",
+    BETTER_AUTH_URL: "https://subrose-dev.hakatashi.com",
+  },
+  d1_databases: [{ binding: "DB", database_name: "subterranean-rose-dev", database_id: "fc37a3b2-c367-4a83-82cd-32a73d30ae65" }],
+  r2_buckets: [{ binding: "BUCKET", bucket_name: "subterranean-rose-dev" }],
+  queues: {
+    producers: [{ binding: "QUEUE", queue: "subterranean-rose-dev" }],
+    consumers: [{ queue: "subterranean-rose-dev", max_batch_timeout: 1, max_retries: 3 }],
+  },
+  durable_objects: { bindings: [{ name: "NOTIFIER", class_name: "Notifier" }] },
+};
+// These cannot connect the Worker to another resource.
+const HARMLESS = ["$schema", "main", "compatibility_date", "compatibility_flags", "dev", "observability", "assets", "secrets", "migrations"];
+
+test("the staging environment uses only its own resources", () => {
+  const { rawConfig } = experimental_readRawConfig({ config: "wrangler.jsonc" });
+  const rest = Object.fromEntries(Object.entries(rawConfig).filter(([key]) => !HARMLESS.includes(key)));
+  expect(rest).toEqual(STAGING);
+});

@@ -2,5 +2,18 @@
   "site.subtitle": "Touhou Run Tracker",
   "landing.status": "Under development. There is nothing to use yet.",
   "footer.fanwork": "A fan-made work based on Touhou Project. Not affiliated with Team Shanghai Alice.",
-  "footer.version": "Version {{version}}"
+  "footer.version": "Version {{version}}",
+  "login.title": "Log in",
+  "login.signedIn": "You are logged in as {{email}}.",
+  "login.signOut": "Log out",
+  "login.restricted": "This site is under development. Only permitted accounts can log in.",
+  "login.notAllowed": "This account is not permitted.",
+  "login.emailNotVerified": "You cannot log in with an account whose email address is not verified.",
+  "login.failed": "Could not log in. Please try again.",
+  "login.google": "Log in with Google",
+  "login.discord": "Log in with Discord",
+  "diagnostics.run": "Run a system check",
+  "diagnostics.running": "Checking…",
+  "diagnostics.ok": "Everything is working.",
+  "diagnostics.failed": "Something is not working."
 }
