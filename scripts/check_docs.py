@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""文書の検査。AGENTS.md の大きさと、Markdown の中のリンク・節の番号の参照切れを調べる。"""
+"""Check the documents: the size of AGENTS.md, and broken links and section references in Markdown."""
 import os
 import re
 import subprocess
@@ -25,7 +25,7 @@ def check(path, text, read):
     if os.path.basename(path) == "AGENTS.md":
         lines, size = len(text.splitlines()), len(text.encode())
         if lines > MAX_LINES or size > MAX_BYTES:
-            found.append(f"{path}: 大きすぎる({lines} 行、{size} バイト)")
+            found.append(f"{path}: too large ({lines} lines, {size} bytes)")
     for link in re.findall(r"\]\(([^)\s]+)\)", body(text)):
         if re.match(r"[a-z]+:", link):
             continue
@@ -33,13 +33,13 @@ def check(path, text, read):
         full = os.path.normpath(os.path.join(os.path.dirname(path), target)) if target else path
         dest = text if not target else read(full)
         if dest is None:
-            found.append(f"{path}: リンク先が無い: {link}")
+            found.append(f"{path}: link target not found: {link}")
         elif anchor and anchor not in anchors(dest):
-            found.append(f"{path}: リンク先の見出しが無い: {link}")
-    # 「§6.1」は、設計書の節の番号とみなす
+            found.append(f"{path}: heading not found: {link}")
+    # "§6.1" always refers to a section of the design document.
     design = read("docs/design.md")
     numbers = {m.group(1) for h in headings(design or "") if (m := re.match(r"(\d+(?:\.\d+)?)\.? ", h))}
-    found += [f"{path}: 設計書に無い節: §{n}" for n in sorted(set(re.findall(r"§(\d+(?:\.\d+)?)", text)) - numbers)]
+    found += [f"{path}: no such section in the design document: §{n}" for n in sorted(set(re.findall(r"§(\d+(?:\.\d+)?)", text)) - numbers)]
     return found
 
 
@@ -56,7 +56,7 @@ def main():
     os.chdir(subprocess.run(["git", "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, text=True, check=True).stdout.strip())
     files = subprocess.run(["git", "ls-files", "-z", "*.md"], stdout=subprocess.PIPE, text=True, check=True).stdout.split("\0")
     found = [f for p in files if p and os.path.exists(p) for f in check(p, read_file(p), read_file)]
-    print("\n".join(found) or "文書に問題は見つからなかった")
+    print("\n".join(found) or "No problems found in the documents")
     return 1 if found else 0
 
 
