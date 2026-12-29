@@ -33,14 +33,45 @@ def reason(text):
 
 # kind -> (columns that must exist, check of the optional rest or None to ignore it)
 ROWS = {
-    "f": ([integer] * 3, None), "clock": ([number], None), "gap": ([integer], None), "rewind": ([integer], None),
-    "ecl": ([integer, str], None), "main": ([number], None), "boss": ([integer, number], None), "spell": ([number] * 2, None),
-    **{k: ([number], None) for k in ("player", "bombing", "lives", "life_pieces", "bombs", "bomb_pieces", "continues", "keys",
-                                     "msg", "flags", "mode", "timer")},
-    "menu": ([number] * 3, None), "tool": ([str], pair), "boss_hp": ([integer, number], None),
-    "miss": ([], pair), "bomb": ([], pair), "credit": ([integer] * 2, None), "credit_end": ([integer, reason], None),
-    "choice": ([str], None), "end": ([reason], None),
+    "f": ([integer] * 3, None),
+    "clock": ([number], None),
+    "gap": ([integer], None),
+    "rewind": ([integer], None),
+    "ecl": ([integer, str], None),
+    "main": ([number] * 3, None),
+    "boss": ([integer] + [number] * 2, None),
+    "spell": ([number] * 2, None),
+    "player": ([number], None),
+    "bombing": ([number], None),
+    "lives": ([number], None),
+    "life_pieces": ([number], None),
+    "bombs": ([number], None),
+    "bomb_pieces": ([number], None),
+    "continues": ([number], None),
+    "keys": ([number], None),
+    "msg": ([number], None),
+    "flags": ([number], None),
+    "mode": ([number], None),
+    "menu": ([number] * 3, None),
+    "tool": ([str], pair),
+    "boss_hp": ([integer, number], None),
+    "timer": ([number], None),
+    "miss": ([], pair),
+    "bomb": ([], pair),
+    "credit": ([integer] * 2, None),
+    "credit_end": ([integer, reason], None),
+    "choice": ([str], None),
+    "end": ([reason], None),
 }
+NO_BOSS = ([integer, str], None)  # "boss <slot> -"
+
+
+def row_format(kind, values, header):
+    if kind == "sample":
+        return [number] * len(header["sample"]), None
+    if kind == "boss" and values[1:2] == ["-"]:
+        return NO_BOSS
+    return ROWS.get(kind, ([], None))
 
 
 def read_log(data):
@@ -50,12 +81,15 @@ def read_log(data):
         magic, version, header = lines[0].decode("utf-8").split("\t")[:3]
         if magic != "throse-log":
             return {"status": "invalid"}
-        if int(version) > 1:
+        version = int(version)
+        if version < 1:
+            return {"status": "invalid"}
+        if version > 1:
             return {"status": "unsupported_version"}
         header = json.loads(header)
     except (IndexError, ValueError):
         return {"status": "invalid"}
-    if not isinstance(header, dict) or not REQUIRED <= header.keys():
+    if not isinstance(header, dict) or not REQUIRED <= header.keys() or not isinstance(header["sample"], list):
         return {"status": "invalid"}
     rows, skipped, end = [], 0, None
     for line in lines[1:]:
@@ -64,7 +98,7 @@ def read_log(data):
             continue
         try:
             kind, *values = line.decode("utf-8").split("\t")
-            columns, rest = ([number] * len(header["sample"]), None) if kind == "sample" else ROWS.get(kind, ([], None))
+            columns, rest = row_format(kind, values, header)
             if len(values) < len(columns):
                 raise ValueError(line)
             for check, value in zip(columns, values):

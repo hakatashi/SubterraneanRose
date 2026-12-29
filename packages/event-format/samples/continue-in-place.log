@@ -9,7 +9,7 @@ continues	0
 sample	5000	0	128	0.000	400.000
 f	300	5	201
 player	2
-miss	player=1>2	lives=0>-1	bombs=3
+miss	player=0>2	lives=0>-1	bombs=3
 sample	5100	1	112	0.000	400.000
 credit_end	1	gameover
 f	420	5	201
