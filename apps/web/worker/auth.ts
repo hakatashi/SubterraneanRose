@@ -28,7 +28,8 @@ export function authOptions(env: Env) {
       discord: { clientId: env.DISCORD_CLIENT_ID, clientSecret: env.DISCORD_CLIENT_SECRET },
     },
     user: {
-      // Runs for new users, newly linked accounts and returning users, with what the provider says now.
+      // Runs whenever a provider is used to log in, with what the provider says now. It does not run for
+      // existing sessions, so the APIs have to check the list too.
       validateUserInfo: ({ user }) => {
         if (user.emailVerified !== true) return { error: "email_not_verified" };
         if (!isAllowed(env.ALLOWED_EMAILS, user.email)) return { error: "not_allowed" };

@@ -23,9 +23,13 @@ const STAGING = {
     consumers: [{ queue: "subterranean-rose-dev", max_batch_timeout: 1, max_retries: 3 }],
   },
   durable_objects: { bindings: [{ name: "NOTIFIER", class_name: "Notifier" }] },
+  // A migration can take Durable Objects away from another Worker.
+  migrations: [{ tag: "v1", new_sqlite_classes: ["Notifier"] }],
+  // This can name other destinations for the logs.
+  observability: { enabled: true },
 };
 // These cannot connect the Worker to another resource.
-const HARMLESS = ["$schema", "main", "compatibility_date", "compatibility_flags", "dev", "observability", "assets", "secrets", "migrations"];
+const HARMLESS = ["$schema", "main", "compatibility_date", "compatibility_flags", "dev", "assets", "secrets"];
 
 test("the staging environment uses only its own resources", () => {
   const { rawConfig } = experimental_readRawConfig({ config: "wrangler.jsonc" });
