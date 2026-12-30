@@ -19,6 +19,9 @@ from pathlib import Path
 from compare import compare
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parents[1] / "packages/event-format"))
+from test_event_format import read_log  # noqa: E402  The strict reader of the format.
+
 SHA256 = {"th11.exe": "2978b17f6184d100d249d4311348dd30c5c32ec75c014b667a525b797d3d8813"}
 MAX_STARTS = 4
 CRASH = "exit 0xc0000005"
@@ -105,6 +108,15 @@ def check(out, steps, printed):
         problems.append("the loader did not run")
     elif any(starts.iterdir()):
         problems.append("the recorder did not report a healthy start")
+    logs = records(out)[1:]
+    if not logs:
+        problems.append("the recorder wrote no log")
+    for path in logs:
+        read = read_log(path.read_bytes())
+        if read["status"] != "ok" or read["skipped"]:
+            problems.append(f"{path.name} is not a valid event log: {read}")
+        elif (read["end"] is None) != (steps[-1] == "kill"):
+            problems.append(f"{path.name} ends with {read['end']}")
     return problems
 
 

@@ -123,6 +123,7 @@ jobs:
           path: mod
       - run: .\mod\load_test.exe mod
       - run: .\mod\loader_test.exe mod
+      - run: .\mod\rows_test.exe
 
   # The only job required for merging. A skipped job must not count as a success.
   check:

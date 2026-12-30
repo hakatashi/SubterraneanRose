@@ -49,7 +49,7 @@ int wmain(int argc, wchar_t** argv) {
     const auto start = recorder ? reinterpret_cast<ThroseStart>(GetProcAddress(recorder, "throse_start")) : nullptr;
     Check(start != nullptr, "find throse_start");
     if (start) {
-        ThroseHost host = {sizeof(host), kThroseInterface, kThroseProxy, L"", [] {}};
+        ThroseHost host = {sizeof(host), kThroseInterface, kThroseProxy, L"", [] {}, "0.0.0"};
         Check(start(&host) == kThroseDormant, "the recorder stays dormant outside of a game");
         host.version++;
         Check(start(&host) == kThroseFailed, "the recorder refuses an unknown interface");

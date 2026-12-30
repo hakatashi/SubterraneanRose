@@ -15,6 +15,7 @@ struct ThroseHost {
     uint32_t route;         // ThroseRoute.
     const wchar_t* folder;  // Folder of the recorder, without a trailing backslash. Copy it to keep it.
     void(__cdecl* healthy)();  // Call once the game is running normally. May be called from any thread.
+    const char* loader;        // Version of the loader. Only for the header of the logs. Copy it to keep it.
 };
 
 // Every loader with interface 1 has at least the fields up to here. Check the size before reading a later field.

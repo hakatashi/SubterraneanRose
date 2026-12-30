@@ -24,10 +24,11 @@ sample	12	5000000	0	0	40	-9.000	396.000
 f	2710	1	2111
 clock	35180
 boss	0	0	28848
+boss_timeout	0	0
 f	2719	1	2120
 sample	90210	5000000	0	14	60	-20.000	390.000
 boss_hp	0	5200
-timer	2380
+timer	0	2380
 f	2760	1	2161
 player	4
 f	2764	1	2165
@@ -36,7 +37,7 @@ bombing	1
 bomb	player=4>1	bombing=0>1	power=60>40
 sample	90544	5000000	0	15	40	-20.000	390.000
 boss_hp	0	5010
-timer	2335
+timer	0	2335
 f	2900	1	2301
 player	4
 bombing	0
@@ -46,5 +47,5 @@ lives	1
 miss	player=4>2	lives=2>1	power=40>0	bombing=0
 sample	91000	5000000	0	15	0	-20.000	390.000
 boss_hp	0	4800
-timer	2193
+timer	0	2193
 f	2920	1	23

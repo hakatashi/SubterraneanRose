@@ -143,7 +143,7 @@ fn parse(line: &str, sample_columns: usize) -> Option<Row<'_>> {
     match kind {
         "sample" => numbers(sample_columns),
         "clock" | "player" | "bombing" | "lives" | "life_pieces" | "bombs" | "bomb_pieces"
-        | "continues" | "keys" | "msg" | "flags" | "mode" | "timer" => numbers(1),
+        | "continues" | "keys" | "msg" | "flags" | "mode" => numbers(1),
         "spell" => numbers(2),
         "main" | "menu" => numbers(3),
         "f" => {
@@ -163,7 +163,7 @@ fn parse(line: &str, sample_columns: usize) -> Option<Row<'_>> {
             (number == "-" || (is_number(number) && is_number(columns.next()?)))
                 .then_some(Row::Other)
         }
-        "boss_hp" => {
+        "boss_hp" | "boss_timeout" | "timer" => {
             integer(columns.next())?;
             is_number(columns.next()?).then_some(Row::Other)
         }
