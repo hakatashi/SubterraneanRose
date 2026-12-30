@@ -46,6 +46,8 @@ pub struct Sender<'a> {
     done: HashSet<String>,
     /// Runs that failed go last, so that a few broken ones cannot hold up the others.
     failures: HashMap<String, u32>,
+    /// Finished runs that were there in an earlier round.
+    seen: HashSet<String>,
 }
 
 impl<'a> Sender<'a> {
@@ -56,6 +58,7 @@ impl<'a> Sender<'a> {
             sleep,
             done: HashSet::new(),
             failures: HashMap::new(),
+            seen: HashSet::new(),
         }
     }
 
@@ -80,6 +83,7 @@ impl<'a> Sender<'a> {
         };
         let mut runs = self.store.unsent()?;
         runs.retain(|run| !self.done.contains(run));
+        self.seen.extend(self.new_runs(&runs));
         runs.sort_by_key(|run| self.failures.get(run).copied().unwrap_or(0));
         let mut next = Next::Done;
         let mut failures = 0;
@@ -115,6 +119,13 @@ impl<'a> Sender<'a> {
         Ok(next)
     }
 
+    fn new_runs(&self, runs: &[String]) -> Vec<String> {
+        runs.iter()
+            .filter(|run| !self.seen.contains(*run) && self.store.is_finished(run))
+            .cloned()
+            .collect()
+    }
+
     fn finish_run(&mut self, run: String, mark: Mark, text: &str) -> std::io::Result<()> {
         let marked = self.store.mark(&run, mark, text);
         self.done.insert(run);
@@ -124,16 +135,27 @@ impl<'a> Sender<'a> {
     /// Sends logs until the game has ended, and then the rest. `ended` waits for the given time at most.
     pub fn watch(&mut self, mut ended: impl FnMut(Duration) -> bool) {
         let mut resume = Instant::now();
+        let mut limited = false;
         let mut retry = RETRY;
         while !ended(POLL) {
-            if Instant::now() < resume {
+            // After a failure, a log that was just finished is still worth a try. The failure may only concern the others.
+            let is_new = || {
+                self.store
+                    .unsent()
+                    .is_ok_and(|runs| !self.new_runs(&runs).is_empty())
+            };
+            if Instant::now() < resume && (limited || !is_new()) {
                 continue;
             }
+            limited = false;
             match self.round().next {
                 // The user may pair the PC while the game is running.
                 Next::Done | Next::Unpaired | Next::Revoked => retry = RETRY,
                 Next::NotAllowed => return,
-                Next::Wait(time) => resume = Instant::now() + time,
+                Next::Wait(time) => {
+                    resume = Instant::now() + time;
+                    limited = true;
+                }
                 Next::Failed(_) => {
                     resume = Instant::now() + retry;
                     retry = (retry * 2).min(LONGEST_RETRY);

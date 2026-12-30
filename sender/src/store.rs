@@ -73,15 +73,22 @@ impl Store {
 
     /// None while a game is still writing the log, or if it is empty because the game ended at once.
     pub fn read(&self, run: &str) -> Option<Vec<u8>> {
+        let mut log = Vec::new();
+        self.open_finished(run)?.read_to_end(&mut log).ok()?;
+        (!log.is_empty()).then_some(log)
+    }
+
+    pub fn is_finished(&self, run: &str) -> bool {
+        self.open_finished(run).is_some()
+    }
+
+    fn open_finished(&self, run: &str) -> Option<File> {
         // The recorder does not let others open the file for writing. This is how to know that it is finished.
-        let mut file = OpenOptions::new()
+        OpenOptions::new()
             .read(true)
             .write(true)
             .open(self.run(run, "log"))
-            .ok()?;
-        let mut log = Vec::new();
-        file.read_to_end(&mut log).ok()?;
-        (!log.is_empty()).then_some(log)
+            .ok()
     }
 
     /// The existence of the file is what counts. The text is only for people.

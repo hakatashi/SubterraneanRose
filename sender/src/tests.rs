@@ -417,6 +417,34 @@ fn waits_before_trying_again_during_the_game() {
 }
 
 #[test]
+fn a_new_log_does_not_wait_for_a_broken_one() {
+    let folder = Folder::new();
+    let server = Server::start(|_, request| {
+        if request.run() == id(1) {
+            (500, "")
+        } else {
+            OK
+        }
+    });
+    let store = paired(&folder, &server);
+    folder.add_log(1);
+    let mut polls = 0;
+    Sender::new(&server.api, &store, no_sleep).watch(|_| {
+        polls += 1;
+        match polls {
+            // The first log has failed, and nothing is new.
+            3 => {
+                assert_eq!(server.runs(), [id(1)]);
+                folder.add_log(2);
+            }
+            4 | 5 => assert_eq!(server.runs(), [1, 2, 1].map(id)),
+            _ => {}
+        }
+        polls == 5
+    });
+}
+
+#[test]
 fn two_senders_send_each_log_once() {
     let folder = Folder::new();
     let server = Server::start(|_, _| OK);
