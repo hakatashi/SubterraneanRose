@@ -46,7 +46,10 @@
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "subterranean-rose-dev" }],
   "queues": {
     "producers": [{ "binding": "QUEUE", "queue": "subterranean-rose-dev" }],
-    "consumers": [{ "queue": "subterranean-rose-dev", "max_batch_timeout": 1, "max_retries": 3 }]
+    "consumers": [
+      // One run per call, so that a run that uses up the CPU time or the memory does not affect others.
+      { "queue": "subterranean-rose-dev", "max_batch_size": 1, "max_batch_timeout": 1, "max_retries": 3, "retry_delay": 10 }
+    ]
   },
   "durable_objects": { "bindings": [{ "name": "NOTIFIER", "class_name": "Notifier" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Notifier"] }]

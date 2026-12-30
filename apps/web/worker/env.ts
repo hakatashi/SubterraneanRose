@@ -5,7 +5,7 @@ export interface Env {
   ASSETS: Fetcher;
   DB: D1Database;
   BUCKET: R2Bucket;
-  QUEUE: Queue<DiagnosticsMessage>;
+  QUEUE: Queue<Message>;
   NOTIFIER: DurableObjectNamespace<Notifier>;
   APP_HOST: string;
   MOD_HOST: string;
@@ -16,6 +16,14 @@ export interface Env {
   GOOGLE_CLIENT_SECRET: string;
   DISCORD_CLIENT_ID: string;
   DISCORD_CLIENT_SECRET: string;
+}
+
+export type Message = DiagnosticsMessage | RunMessage;
+
+/** Asks for the analysis of a stored log. */
+export interface RunMessage {
+  userId: string;
+  runId: string;
 }
 
 export interface DiagnosticsMessage {

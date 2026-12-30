@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { getAuth, isAllowed } from "./auth.ts";
 import type { Env } from "./env.ts";
+import { findRun, MAX_UPLOAD_BYTES, receiveRun } from "./runs.ts";
 
 type AppEnv = { Bindings: Env; Variables: { userId: string } };
 
@@ -40,6 +41,8 @@ const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   if (!isAllowed(c.env.ALLOWED_EMAILS, session.user.email)) return c.json({ error: "not_allowed" }, 403);
   c.set("userId", session.user.id);
   await next();
+  // Changing the headers would recreate the response, which loses the connection.
+  if (c.res.status === 101) return;
   // Without this, an extended session never reaches the browser, and every request reads the database.
   for (const cookie of headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });
 });
@@ -55,6 +58,31 @@ app.post("/api/diagnostics", requireUser, async (c) => {
 app.get("/api/diagnostics", requireUser, async (c) => {
   return c.json({ id: await c.env.NOTIFIER.getByName(c.get("userId")).lastDiagnostics() });
 });
+
+// Sends a log through the whole pipeline (docs/procedures/pipeline-on-staging.md). The API for the MOD, with its
+// own tokens, will replace this. Until then, only people who can log in can send anything.
+const RUN_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+app.put("/api/diagnostics/runs/:id", requireUser, async (c) => {
+  const runId = c.req.param("id");
+  if (!RUN_ID.test(runId)) return c.json({ error: "bad_run_id" }, 400);
+  const length = Number(c.req.header("content-length"));
+  if (!length || !c.req.raw.body) return c.json({ error: "length_required" }, 411);
+  if (length > MAX_UPLOAD_BYTES) return c.json({ error: "too_large" }, 413);
+  await receiveRun(c.env, { userId: c.get("userId"), runId }, c.req.raw.body);
+  return c.json({ id: runId }, 202);
+});
+app.get("/api/diagnostics/runs/:id", requireUser, async (c) => {
+  const run = await findRun(c.env, { userId: c.get("userId"), runId: c.req.param("id") });
+  return run ? c.json(run) : c.notFound();
+});
+
+// The WebSocket on which the user's pages learn about new runs.
+app.get("/api/notifications", async (c, next) => {
+  if (c.req.header("upgrade")?.toLowerCase() !== "websocket") return c.json({ error: "upgrade_required" }, 426);
+  // Browsers let any site open a WebSocket, with the cookies of this one.
+  if (c.req.header("origin") !== new URL(c.env.BETTER_AUTH_URL).origin) return c.json({ error: "bad_origin" }, 403);
+  await next();
+}, requireUser, (c) => c.env.NOTIFIER.getByName(c.get("userId")).fetch(c.req.raw));
 
 // Pages. Unknown API paths must not reach the static files.
 app.get("*", async (c, next) => {
