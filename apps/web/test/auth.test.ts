@@ -38,12 +38,12 @@ function stubProviders({ id, email, verified }: Identity) {
   });
 }
 
-async function logIn(provider: "google" | "discord", identity: Identity) {
+async function logIn(provider: "google" | "discord", identity: Identity, returnTo = "/login") {
   stubProviders(identity);
   const start = await app.request(`${ORIGIN}/api/auth/sign-in/social`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: ORIGIN },
-    body: JSON.stringify({ provider, callbackURL: "/login", errorCallbackURL: "/login" }),
+    body: JSON.stringify({ provider, callbackURL: returnTo, errorCallbackURL: returnTo }),
   }, env);
   expect(start.status).toBe(200);
   const target = new URL(((await start.json()) as { url: string }).url);
@@ -73,6 +73,13 @@ test.each(["google", "discord"] as const)("an allowed person can log in with %s,
     // The second login updates the account instead of creating it.
     expect(db.prepare('select accessToken, refreshToken, idToken from "account"').all()).toEqual([{ accessToken: null, refreshToken: null, idToken: null }]);
   }
+});
+
+test("logging in from the approval page leads back to it, with the code", async () => {
+  const page = "/device?user_code=ABCDEFGH";
+  expect((await logIn("google", allowed, page)).location.href).toBe(`${ORIGIN}${page}`);
+  const { searchParams } = (await logIn("google", { ...allowed, email: "other@example.com" }, page)).location;
+  expect([searchParams.get("user_code"), searchParams.get("error")]).toEqual(["ABCDEFGH", "not_allowed"]);
 });
 
 test("both providers lead to the same user", async () => {
