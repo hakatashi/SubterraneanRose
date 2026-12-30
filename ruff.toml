@@ -1,0 +1,2 @@
+line-length = 120
+include = ["*.py"] # Ruff would also format the code in Markdown.
