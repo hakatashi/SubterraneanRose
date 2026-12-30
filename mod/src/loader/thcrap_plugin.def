@@ -1,0 +1,3 @@
+LIBRARY throse_thcrap
+EXPORTS
+  thcrap_plugin_init = thcrap_plugin_init@0

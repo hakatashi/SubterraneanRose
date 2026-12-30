@@ -17,7 +17,22 @@
 scripts/setup-hooks.sh <公開してはならない語の一覧>   # clone したら最初に1回。push の前の検査を入れる
 python3 -m unittest discover -s scripts             # 検査スクリプトのテスト
 python3 scripts/check_docs.py                       # 文書の検査
+python3 scripts/check_messages.py                   # 画面の文言が、日本語・英語・中国語でそろっているか
+
+python3 scripts/check_versions.py                   # pnpm のバージョンが、2つのファイルで一致しているか
+
+pnpm install     # 最初に1回
+pnpm dev         # ウェブの画面と API の開発用サーバーをまとめて起動する。http://localhost:5173 を開く
+pnpm test        # ウェブ・送信プログラム・MOD のテストをまとめて実行する
+pnpm build       # 3つをまとめてビルドする
+pnpm typecheck   # ウェブの型の検査
 ```
+
+1つだけ実行するには、`pnpm --filter @subrose/web test` のように指定する(ほかは `@subrose/sender` と `@subrose/mod`)。`cargo test` や `make -C mod test` でもよい。
+MOD のビルドには mingw-w64、テストには Wine が要る。
+
+Node.js と pnpm のバージョンは `.tool-versions` にあり、`asdf install` で入る。pnpm を更新するときは、`package.json` の `packageManager` も合わせる。
+Rust のバージョンは `rust-toolchain.toml` にあり、rustup が読む。
 
 ## ライセンス
 
