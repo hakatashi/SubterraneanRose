@@ -40,6 +40,8 @@ function largeLog(): string {
   return `${rows.join("\n")}\nend\tclear\n`;
 }
 
+/** When the notification of each run arrived. It can be earlier than the response that tells the ID. */
+const arrived = new Map<string, number>();
 const waiting = new Map<string, () => void>();
 // Node.js accepts headers here, unlike browsers.
 const socket = new WebSocket(`${origin.replace(/^http/, "ws")}/api/notifications`, { headers } as unknown as string[]);
@@ -47,24 +49,27 @@ await new Promise<void>((resolve, reject) => {
   socket.addEventListener("open", () => resolve());
   socket.addEventListener("error", () => reject(new Error("Could not connect to the notifications. Is the cookie still valid?")));
 });
-socket.addEventListener("message", ({ data }) => waiting.get((JSON.parse(String(data)) as { id: string }).id)?.());
+socket.addEventListener("message", ({ data }) => {
+  const { id } = JSON.parse(String(data)) as { id: string };
+  if (!arrived.has(id)) arrived.set(id, performance.now());
+  waiting.get(id)?.();
+});
 
 /** Sends a log and waits for the notification. Returns the result and the times in milliseconds. */
 async function run(body: Uint8Array, timeout = 60_000) {
-  const id = crypto.randomUUID();
-  const url = `${origin}/api/diagnostics/runs/${id}`;
-  let timer: NodeJS.Timeout;
-  const notified = new Promise<number | null>((resolve) => {
-    waiting.set(id, () => resolve(performance.now()));
-    timer = setTimeout(() => resolve(null), timeout);
-  });
   const start = performance.now();
-  const sent = await fetch(url, { method: "PUT", body: body as BodyInit, headers });
+  const sent = await fetch(`${origin}/api/diagnostics/runs/${crypto.randomUUID()}`, { method: "PUT", body: body as BodyInit, headers });
   if (!sent.ok) throw new Error(`Sending failed: ${sent.status} ${await sent.text()}`);
   const accepted = performance.now();
-  const at = await notified;
-  clearTimeout(timer!);
-  const result = (await (await fetch(url, { headers })).json()) as Record<string, any>;
+  const { id } = (await sent.json()) as { id: string };
+  if (!arrived.has(id)) {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, timeout);
+      waiting.set(id, () => (clearTimeout(timer), resolve()));
+    });
+  }
+  const at = arrived.get(id) ?? null;
+  const result = (await (await fetch(`${origin}/api/diagnostics/runs/${id}`, { headers })).json()) as Record<string, any>;
   return { id, result, upload: accepted - start, notice: at === null ? null : at - accepted };
 }
 

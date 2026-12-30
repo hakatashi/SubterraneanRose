@@ -15,25 +15,32 @@ export interface RunRow {
   analysisVersion: number | null;
 }
 
-const key = ({ userId, runId }: RunMessage, name: "log.gz" | "detail.json") => `runs/${userId}/${runId}/${name}`;
+/** How the PC of the player identifies a run. */
+type ClientRun = Pick<RunMessage, "userId" | "clientRunId">;
 
-/** Stores a compressed log and queues its analysis. If this fails halfway, sending the same run again completes it. */
-export async function receiveRun(env: Env, run: RunMessage, body: ReadableStream): Promise<void> {
+const key = ({ userId, clientRunId }: ClientRun, name: "log.gz" | "detail.json") => `runs/${userId}/${clientRunId}/${name}`;
+
+/** Stores a compressed log, queues its analysis and returns the ID of the run. If this fails halfway, sending the same run again completes it. */
+export async function receiveRun(env: Env, run: ClientRun, body: ReadableStream): Promise<string> {
   // The log is the original record, so an existing one is never overwritten.
   await env.BUCKET.put(key(run, "log.gz"), body, { onlyIf: new Headers({ "if-none-match": "*" }) });
   const now = new Date().toISOString();
-  await env.DB.prepare(
-    `insert into "run" ("userId", "id", "status", "createdAt", "updatedAt") values (?, ?, 'pending', ?, ?) on conflict do nothing`,
-  ).bind(run.userId, run.runId, now, now).run();
-  await env.QUEUE.send(run);
+  // "do nothing" would not return the ID of the existing run.
+  const row = await env.DB.prepare(
+    `insert into "run" ("id", "userId", "clientRunId", "status", "createdAt", "updatedAt") values (?, ?, ?, 'pending', ?, ?)
+     on conflict ("userId", "clientRunId") do update set "updatedAt" = excluded."updatedAt" returning "id"`,
+  ).bind(crypto.randomUUID(), run.userId, run.clientRunId, now, now).first<{ id: string }>();
+  await env.QUEUE.send({ runId: row!.id, ...run });
+  return row!.id;
 }
 
-export async function findRun(env: Env, run: RunMessage) {
-  const row = await env.DB.prepare(`select "status", "error", "summary", "analysisVersion" from "run" where "userId" = ? and "id" = ?`)
-    .bind(run.userId, run.runId).first<RunRow>();
+/** Only finds runs of this user. */
+export async function findRun(env: Env, userId: string, id: string) {
+  const row = await env.DB.prepare(`select "clientRunId", "status", "error", "summary", "analysisVersion" from "run" where "id" = ? and "userId" = ?`)
+    .bind(id, userId).first<RunRow & { clientRunId: string }>();
   if (!row) return null;
-  const detail = row.status === "done" ? await env.BUCKET.get(key(run, "detail.json")) : null;
-  return { ...row, summary: row.summary && JSON.parse(row.summary), detail: detail && (await detail.json()) };
+  const detail = row.status === "done" ? await env.BUCKET.get(key({ userId, clientRunId: row.clientRunId }, "detail.json")) : null;
+  return { id, ...row, summary: row.summary && JSON.parse(row.summary), detail: detail && (await detail.json()) };
 }
 
 /** Analyzes a stored log. An exception makes the queue try again. */
@@ -60,8 +67,8 @@ export async function processRun(env: Env, module: WebAssembly.Module, run: RunM
 
 async function finish(env: Env, { userId, runId }: RunMessage, row: RunRow): Promise<void> {
   await env.DB.prepare(
-    `update "run" set "status" = ?, "error" = ?, "summary" = ?, "analysisVersion" = ?, "updatedAt" = ? where "userId" = ? and "id" = ?`,
-  ).bind(row.status, row.error, row.summary, row.analysisVersion, new Date().toISOString(), userId, runId).run();
+    `update "run" set "status" = ?, "error" = ?, "summary" = ?, "analysisVersion" = ?, "updatedAt" = ? where "id" = ?`,
+  ).bind(row.status, row.error, row.summary, row.analysisVersion, new Date().toISOString(), runId).run();
   try {
     await env.NOTIFIER.getByName(userId).notifyRun(runId);
   } catch (error) {

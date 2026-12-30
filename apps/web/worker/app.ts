@@ -61,18 +61,18 @@ app.get("/api/diagnostics", requireUser, async (c) => {
 
 // Sends a log through the whole pipeline (docs/procedures/pipeline-on-staging.md). The API for the MOD, with its
 // own tokens, will replace this. Until then, only people who can log in can send anything.
-const RUN_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-app.put("/api/diagnostics/runs/:id", requireUser, async (c) => {
-  const runId = c.req.param("id");
-  if (!RUN_ID.test(runId)) return c.json({ error: "bad_run_id" }, 400);
+const CLIENT_RUN_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+app.put("/api/diagnostics/runs/:clientRunId", requireUser, async (c) => {
+  const clientRunId = c.req.param("clientRunId");
+  if (!CLIENT_RUN_ID.test(clientRunId)) return c.json({ error: "bad_run_id" }, 400);
   const length = Number(c.req.header("content-length"));
   if (!length || !c.req.raw.body) return c.json({ error: "length_required" }, 411);
   if (length > MAX_UPLOAD_BYTES) return c.json({ error: "too_large" }, 413);
-  await receiveRun(c.env, { userId: c.get("userId"), runId }, c.req.raw.body);
-  return c.json({ id: runId }, 202);
+  const id = await receiveRun(c.env, { userId: c.get("userId"), clientRunId }, c.req.raw.body);
+  return c.json({ id }, 202);
 });
 app.get("/api/diagnostics/runs/:id", requireUser, async (c) => {
-  const run = await findRun(c.env, { userId: c.get("userId"), runId: c.req.param("id") });
+  const run = await findRun(c.env, c.get("userId"), c.req.param("id"));
   return run ? c.json(run) : c.notFound();
 });
 

@@ -22,8 +22,9 @@ export type Message = DiagnosticsMessage | RunMessage;
 
 /** Asks for the analysis of a stored log. */
 export interface RunMessage {
-  userId: string;
   runId: string;
+  userId: string;
+  clientRunId: string;
 }
 
 export interface DiagnosticsMessage {

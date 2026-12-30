@@ -76,8 +76,10 @@ const send = (body: Uint8Array, { user = "allowed", id = ID, headers = {} }: { u
     method: "PUT", body: body as BodyInit,
     headers: { cookie: user, origin: ORIGIN, "content-length": String(body.length), ...headers },
   }, env);
-const read = async (user = "allowed") => {
-  const res = await app.request(url(), { headers: { cookie: user } }, env);
+/** The ID that the server gave to the run of a user. */
+const idOf = (user: string) => db.prepare(`select "id" from "run" where "userId" = ?`).get(user)?.id as string;
+const read = async (user = "allowed", id = idOf(user)) => {
+  const res = await app.request(url(id), { headers: { cookie: user } }, env);
   return res.ok ? ((await res.json()) as Record<string, any>) : res.status;
 };
 const work = async (attempts = 1) => {
@@ -86,7 +88,10 @@ const work = async (attempts = 1) => {
 
 test("a log is stored, analyzed and announced", async () => {
   const log = sample("gameover-continue.log");
-  expect((await send(log)).status).toBe(202);
+  const res = await send(log);
+  expect(res.status).toBe(202);
+  const { id } = (await res.json()) as { id: string };
+  expect(id).not.toBe(ID);
   expect(await read()).toMatchObject({ status: "pending", summary: null, detail: null });
   expect(objects.get(`runs/allowed/${ID}/log.gz`)).toEqual(new Uint8Array(log));
   await work();
@@ -95,24 +100,28 @@ test("a log is stored, analyzed and announced", async () => {
     summary: { end: "gameover", misses: 2, bombs: 1 },
     detail: { stages: [{ stage: 1, misses: 2, bombs: 1 }] },
   });
-  expect(notices).toEqual([`allowed ${ID}`]);
+  expect(notices).toEqual([`allowed ${id}`]);
 });
 
 test("sending a run again keeps the first log", async () => {
-  await send(sample("gameover-continue.log"));
-  await send(sample("continued.log"));
+  const ids = [];
+  for (const name of ["gameover-continue.log", "continued.log"]) ids.push(((await (await send(sample(name))).json()) as { id: string }).id);
+  expect(ids[0]).toBe(ids[1]);
   await work();
   expect(await read()).toMatchObject({ status: "done", summary: { end: "gameover" } });
 });
 
-test("the same ID of another person is a different run", async () => {
+test("the same client ID of another person is a different run", async () => {
   await send(sample("gameover-continue.log"));
   await work();
-  expect(await read("second")).toBe(404);
+  expect(await read("second", idOf("allowed"))).toBe(404);
   await send(sample("continued.log"), { user: "second" });
+  expect(idOf("second")).not.toBe(idOf("allowed"));
   await work();
   expect(await read()).toMatchObject({ summary: { end: "gameover" } });
   expect(await read("second")).toMatchObject({ summary: { end: "title" } });
+  expect(await read("second", idOf("allowed"))).toBe(404);
+  expect(await read("second", ID)).toBe(404);
 });
 
 test.each([
