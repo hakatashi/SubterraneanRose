@@ -39,7 +39,9 @@ function Approval({ code, email }: { code: string; email: string }) {
       if (!res.ok) return "failed";
       const body = (await res.json()) as { status: string; client_id?: string };
       // The application is only told to the person who reserved the code.
-      return body.status === "pending" && body.client_id ? "pending" : "unusable";
+      if (!body.client_id) return "unusable";
+      // After an approval, the code remains until the PC has fetched its token.
+      return body.status === "pending" || body.status === "approved" ? body.status : "unusable";
     })().catch((): State => "failed").then((s) => current && setState(s));
     return () => void (current = false);
   }, [code]);
@@ -55,7 +57,7 @@ function Approval({ code, email }: { code: string; email: string }) {
     return (
       <>
         <p role={state === "unusable" || state === "failed" ? "alert" : "status"}>{t(`device.${state}`)}</p>
-        {state === "approved" && <p><Link to="/devices">{t("devices.title")}</Link></p>}
+        {(state === "approved" || state === "unusable") && <p><Link to="/devices">{t("devices.title")}</Link></p>}
       </>
     );
   }

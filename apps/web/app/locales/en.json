@@ -21,7 +21,7 @@
   "device.deny": "Do not allow",
   "device.approved": "Allowed. You can close this page.",
   "device.denied": "Not allowed. You can close this page.",
-  "device.unusable": "This code cannot be used. It has expired or was already used. Please start again on your PC.",
+  "device.unusable": "This code cannot be used. It has expired or was already used. If your PC is not in the list of connected PCs, please start again on your PC.",
   "device.failed": "Something went wrong. Please wait a while and reload the page.",
   "devices.title": "Connected PCs",
   "devices.none": "No PCs are connected.",

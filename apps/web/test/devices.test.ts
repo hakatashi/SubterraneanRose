@@ -202,6 +202,24 @@ test("asking too often is refused", async () => {
   expect((await mod("/v1/device/token", { deviceCode: code.deviceCode })).status).toBe(429);
 });
 
+test("the limits count per address, and per /64 network for IPv6", async () => {
+  const keys: string[] = [];
+  for (const name of ["DEVICE_CODE_LIMITER", "DEVICE_TOKEN_LIMITER"] as const) {
+    env[name] = { limit: async ({ key }) => (keys.push(key), { success: false }) };
+  }
+  const keyOf = async (path: string, address: string) => {
+    await app.request(`${MOD}${path}`, { method: "POST", headers: { "cf-connecting-ip": address } }, env);
+    return keys.pop();
+  };
+  for (const path of ["/v1/device/code", "/v1/device/token"]) {
+    expect(await keyOf(path, "192.0.2.1")).toBe("192.0.2.1");
+    expect(await keyOf(path, "192.0.2.2")).toBe("192.0.2.2");
+    const network = await keyOf(path, "2001:db8:0:1::1");
+    expect(await keyOf(path, "2001:db8:0:1:ffff::2")).toBe(network);
+    expect(await keyOf(path, "2001:db8:0:2::1")).not.toBe(network);
+  }
+});
+
 test("codes that nobody redeemed are deleted a day after they expired", async () => {
   const codes = () => db.prepare(`select count(*) as n from "deviceCode"`).get()!.n;
   await request();

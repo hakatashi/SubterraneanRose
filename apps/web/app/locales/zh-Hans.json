@@ -21,7 +21,7 @@
   "device.deny": "不允许",
   "device.approved": "已允许。您可以关闭此页面。",
   "device.denied": "未允许。您可以关闭此页面。",
-  "device.unusable": "此代码无法使用：已过期或已被使用。请在电脑上重新操作。",
+  "device.unusable": "此代码无法使用：已过期或已被使用。如果“已关联的电脑”列表中没有您的电脑，请在电脑上重新操作。",
   "device.failed": "处理失败。请稍后重新加载页面。",
   "devices.title": "已关联的电脑",
   "devices.none": "没有已关联的电脑。",

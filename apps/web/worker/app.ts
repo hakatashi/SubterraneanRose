@@ -1,4 +1,4 @@
-import { isAPIError } from "better-auth/api";
+import { getIP, isAPIError } from "better-auth/api";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { getAuth, isAllowed } from "./auth.ts";
@@ -64,8 +64,9 @@ app.get("/api/diagnostics", requireUser, async (c) => {
 // Pairing of a PC. The sender shows the code, opens the URL and asks for the token until the user has answered.
 const limitDevices = (name: "DEVICE_CODE_LIMITER" | "DEVICE_TOKEN_LIMITER") =>
   createMiddleware<AppEnv>(async (c, next) => {
-    // Nobody is logged in here, so the address is all there is.
-    const { success } = await c.env[name].limit({ key: c.req.header("cf-connecting-ip") ?? "unknown" });
+    // Nobody is logged in here, so the address is all there is. For IPv6, this is the /64 network, because one
+    // connection can use all of its addresses.
+    const { success } = await c.env[name].limit({ key: getIP(c.req.raw, getAuth(c.env).options) ?? "unknown" });
     if (!success) return c.json({ error: "rate_limited" }, 429);
     await next();
     c.header("cache-control", "no-store");
