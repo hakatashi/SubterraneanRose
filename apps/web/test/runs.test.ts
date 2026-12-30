@@ -72,7 +72,7 @@ beforeEach(() => {
         const data = objects.get(key);
         if (!data) return null;
         const response = new Response(data.slice());
-        return { body: response.body, json: () => response.json() };
+        return { body: response.body, json: () => response.json(), arrayBuffer: () => response.arrayBuffer() };
       },
     } as unknown as R2Bucket,
     QUEUE: { send: async (message: RunMessage) => void queue.push(message) } as unknown as Env["QUEUE"],
@@ -173,6 +173,14 @@ test("the stored log tells the ID of the run, in case the database is lost", asy
   expect(metadata.get(PATH)?.customMetadata).toEqual({ runId: id });
   db.exec(`delete from "run"`);
   expect(await (await send(log)).json()).toEqual({ id });
+});
+
+test("a stored log without a recorded hash, such as one from a backup, is compared by its content", async () => {
+  const log = sample("continued.log");
+  await send(log);
+  metadata.set(PATH, { ...metadata.get(PATH)!, checksums: {} as R2Checksums });
+  expect((await send(log)).status).toBe(202);
+  expect((await send(sample("gameover-continue.log"))).status).toBe(409);
 });
 
 test("a failure of the storage does not use up the limit", async () => {

@@ -38,7 +38,7 @@ export async function receiveRun(env: Env, run: ClientRun, upload: Upload): Prom
   const stored = (await env.BUCKET.head(key(run, "log.gz"))) ?? (await storeLog(env, run, upload));
   if ("error" in stored) return stored;
   // A success would make the PC treat its log as delivered, although this one is not stored anywhere.
-  if (!stored.checksums.sha256 || Buffer.from(stored.checksums.sha256).toString("hex") !== upload.sha256) return { error: "different_log" };
+  if ((await storedHash(env, run, stored)) !== upload.sha256) return { error: "different_log" };
 
   // The ID comes from the stored log, so that a run gets the same one if the database is lost.
   const id = stored.customMetadata?.runId ?? crypto.randomUUID();
@@ -51,6 +51,17 @@ export async function receiveRun(env: Env, run: ClientRun, upload: Upload): Prom
   // A run that is still pending may never have reached the queue.
   if (row!.status === "pending") await env.QUEUE.send({ runId: row!.id, ...run });
   return { id: row!.id };
+}
+
+async function storedHash(env: Env, run: ClientRun, { checksums }: R2Object): Promise<string> {
+  let hash = checksums.sha256;
+  if (!hash) {
+    // R2 only knows the hash if it was given when storing. Copying a log back from a backup can lose it.
+    const object = await env.BUCKET.get(key(run, "log.gz"));
+    if (!object) throw new Error("The stored log is missing");
+    hash = await crypto.subtle.digest("SHA-256", await object.arrayBuffer());
+  }
+  return Buffer.from(hash).toString("hex");
 }
 
 /** Returns the stored object, which is that of another request if it was faster. */
