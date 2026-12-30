@@ -1,0 +1,7 @@
+{
+  "name": "@subrose/event-format",
+  "private": true,
+  "scripts": {
+    "test": "python3 -m unittest discover"
+  }
+}

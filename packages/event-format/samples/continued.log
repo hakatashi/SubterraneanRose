@@ -1,0 +1,18 @@
+throse-log	1	{"run":"01941f29-7c00-7000-8000-000000000002","kind":"continued","game":"th11","exe":"0000000000000000000000000000000000000000000000000000000000000000","mod":"0.1.0","loader":{"version":"0.1.0","route":"proxy"},"tools":[],"started":"2027-01-01T12:00:00+09:00","difficulty":1,"character":0,"shot":0,"initial":{"lives":2},"power":{"unit":20,"max":80},"score_unit":10,"sample":["score","piv","signal","graze","power","x","y"],"previous":"01941f29-7c00-7000-8000-000000000001"}
+f	9000	2	1
+credit	1	1
+ecl	0	8a11c0de
+main	0	61000	1.000
+player	1
+bombing	0
+lives	2
+life_pieces	0
+continues	1
+keys	0
+clock	0
+sample	0	5000000	0	0	0	0.000	400.000
+f	9100	2	101
+menu	4	1	0
+credit_end	1	title
+choice	title
+end	title

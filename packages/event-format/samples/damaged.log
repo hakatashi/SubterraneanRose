@@ -1,0 +1,70 @@
+throse-log	1	{"run":"01941f29-7c00-7000-8000-000000000006","kind":"full","game":"th11","exe":"0000000000000000000000000000000000000000000000000000000000000000","mod":"0.1.0","loader":{"version":"0.1.0","route":"proxy"},"tools":[],"started":"2027-01-01T12:00:00+09:00","difficulty":1,"character":0,"shot":0,"initial":{"lives":1},"power":{"unit":20,"max":80},"score_unit":10,"sample":["score","piv","signal","graze","power","x","y"]}
+f	600	1	1
+credit	1	0
+ecl	0	6bc4608d
+ecl	1	052a4afc
+main	0	68240	1.000
+spell	0	0
+player	1
+bombing	0
+lives	1
+life_pieces	0
+continues	0
+msg	0
+flags	0
+mode	7
+menu	0	0	0
+keys	0
+clock	0
+sample	0	5000000	0	0	40	0.000	400.000
+f	604	1	5
+keys	65
+f	609	1	10
+sample	12	5000000	0	0	40	-9.000	396.000
+f	2710	1	2111
+clock	35180
+boss	0	0	28848
+f	2719	1	2120
+sample	90210	5000000	0	14	60	-20.000	390.000
+boss_hp	0	5200
+timer	2380
+f	2760	1	2161
+sample	12
+f	x	1	9
+f	2950
+player	4
+f	2764	1	2165
+player	1
+bombing	1
+bomb	player=4>1	bombing=0>1	power=60>40
+sample	90544	5000000	0	15	40	-20.000	390.000
+boss_hp	0	5010
+timer	2335
+f	2900	1	2301
+player	4
+bombing	0
+f	2906	1	2307
+player	2
+lives	0
+miss	player=4>2	lives=1>0	power=40>0	bombing=0
+sample	91000	5000000	0	15	0	-20.000	390.000
+boss_hp	0	4800
+timer	2193
+f	2950	1	2351
+player	1
+main	0
+boss	0	0
+f	4994	1	4395
+player	4
+f	5000	1	4401
+player	2
+lives	-1
+miss	player=4>2	lives=0>-1	power=0	bombing=0
+sample	120000	5000000	0	20	0	10.000	380.000
+menu	12	0	0
+credit_end	1	gameover
+f	5100	1	4401
+menu	19	0	0
+choice	continue
+end	gameover
+lives	2

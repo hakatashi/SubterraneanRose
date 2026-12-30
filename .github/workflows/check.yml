@@ -37,6 +37,9 @@ jobs:
       - name: Test the section tables
         run: python3 -m unittest discover -s packages/sections
 
+      - name: Test the event log samples
+        run: python3 -m unittest discover -s packages/event-format
+
       - name: Check for things that must not be published
         env:
           PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}

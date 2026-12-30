@@ -23,12 +23,12 @@ python3 scripts/check_versions.py                   # pnpm のバージョンが
 
 pnpm install     # 最初に1回
 pnpm dev         # ウェブの画面と API の開発用サーバーをまとめて起動する。http://localhost:5173 を開く
-pnpm test        # ウェブ・送信プログラム・MOD・区間の表のテストをまとめて実行する
+pnpm test        # ウェブ・送信プログラム・MOD・区間の表・イベントログの形式のテストをまとめて実行する
 pnpm build       # ウェブ・送信プログラム・MOD をまとめてビルドする
 pnpm typecheck   # ウェブの型の検査
 ```
 
-1つだけ実行するには、`pnpm --filter @subrose/web test` のように指定する(ほかは `@subrose/sender`、`@subrose/mod`、`@subrose/sections`)。`cargo test` や `make -C mod test` でもよい。
+1つだけ実行するには、`pnpm --filter @subrose/web test` のように指定する(ほかは `@subrose/sender`、`@subrose/mod`、`@subrose/sections`、`@subrose/event-format`)。`cargo test` や `make -C mod test` でもよい。
 MOD のビルドには mingw-w64、テストには Wine が要る。
 
 Node.js と pnpm のバージョンは `.tool-versions` にあり、`asdf install` で入る。pnpm を更新するときは、`package.json` の `packageManager` も合わせる。
