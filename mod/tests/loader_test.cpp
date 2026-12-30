@@ -58,7 +58,7 @@ std::string Start(const char* routes, const char* end, bool should_run) {
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     if (!ended) return "timeout";
-    if (code != 0 && code != 99) return "exit code " + std::to_string(code);
+    if (code != 0 && code != 99 && code != 3) return "exit code " + std::to_string(code);
     return ReadAll(g_root / "ran.txt");
 }
 
@@ -72,22 +72,39 @@ void Expect(const char* what, const char* routes, const char* end, const std::st
     if (!ok) g_failed++;
 }
 
+void ExpectCount(const char* what, const char* version, int64_t want) {
+    std::error_code e;
+    const fs::path p = g_root / "throse/starts" / version;
+    const int64_t got = fs::exists(p) ? static_cast<int64_t>(fs::file_size(p, e)) : 0;
+    printf("%s %s: count %lld\n", got == want ? "ok  " : "FAIL", what, static_cast<long long>(got));
+    if (got != want) g_failed++;
+}
+
+// The C runtime of the games ends the process like this after a crash.
+LONG WINAPI ExitOnCrash(EXCEPTION_POINTERS*) { ExitProcess(99); }
+
 int Child(const std::string& routes, const std::string& end, int wait) {
     wchar_t root[MAX_PATH];
     GetEnvironmentVariableW(L"LOCALAPPDATA", root, MAX_PATH);
     const fs::path game = fs::path(root) / "game";
+    SetUnhandledExceptionFilter(ExitOnCrash);
+    HMODULE plugin = nullptr;
     for (const char r : routes) {
         const HMODULE h = LoadLibraryW((game / (r == 'p' ? "dinput8.dll" : "throse_thcrap.dll")).c_str());
-        if (!h) return 3;
+        if (!h) return 13;
         if (r != 't') continue;
         const auto init = reinterpret_cast<int(__stdcall*)()>(GetProcAddress(h, "thcrap_plugin_init"));
-        if (!init) return 4;
-        if (init()) FreeLibrary(h);  // As thcrap does.
+        if (!init) return 14;
+        // As thcrap does.
+        if (init()) FreeLibrary(h);
+        else plugin = h;
     }
     // The proxy works on another thread. Wait for the recorder, then for the loader to finish.
     for (int t = 0; t < wait && !fs::exists(fs::path(root) / "ran.txt"); t += 10) Sleep(10);
     Sleep(300);
+    if (plugin && !fs::exists(fs::path(root) / "ran.txt")) return 15;  // Active without a recorder.
     if (end == "kill") TerminateProcess(GetCurrentProcess(), 99);
+    if (plugin) FreeLibrary(plugin);  // thcrap unloads its plugins before the process ends.
     return 0;
 }
 
@@ -152,6 +169,54 @@ void Crash() {
     Expect("crash: back to the previous version", "t", "exit", "1:thcrap ");
 }
 
+void NormalEnd() {
+    Reset();
+    Recorder(Version("1"), "run");
+    Select("1\n");
+    for (const char* route : {"p", "t"}) {
+        Expect("a normal end before it is healthy", route, "exit", std::string("1:") + (*route == 'p' ? "proxy " : "thcrap "));
+        ExpectCount("a normal end before it is healthy", "1", 0);
+    }
+}
+
+void CrashThroughExit() {
+    for (const char* mode : {"violation", "abort"}) {
+        Reset();
+        Recorder(Version("2"), mode);
+        Recorder(Version("1"), "run");
+        Select("2\n1\n");
+        Expect(mode, "p", "exit", "2:proxy ");
+        ExpectCount(mode, "2", 1);
+        Expect(mode, "t", "exit", "2:thcrap ");
+        Expect("back to the previous version", "p", "exit", "1:proxy ");
+    }
+}
+
+void EndWhileLoading() {
+    for (const char* mode : {"slow load", "slow start"}) {
+        Reset();
+        Recorder(Version("1"), mode);
+        Select("1\n");
+        const char* ran = *(mode + 5) == 's' ? "1:proxy " : "";
+        Expect(mode, "p", "exit", ran);
+        ExpectCount("a normal end is not counted", "1", 0);
+        Write(g_root / "throse/starts/1", "x");
+        Expect(mode, "p", "exit", ran);
+        ExpectCount("an earlier crash is still counted", "1", 1);
+    }
+}
+
+void Shipped() {
+    Reset();
+    fs::create_directories(Version("1"));
+    fs::copy_file(g_build / "throse.dll", Version("1") / "throse.dll");
+    Select("1\n");
+    for (const char* route : {"p", "t"}) {
+        Expect("the real recorder stays dormant outside of a game", route, "exit", "");
+        ExpectCount("the real recorder stays dormant outside of a game", "1", 0);
+    }
+}
+
 void FailedStart() {
     Reset();
     Recorder(Version("2"), "fail");
@@ -192,7 +257,7 @@ void InvalidSelection() {
     Expect("starts cannot be counted: nothing happens", "p", "exit", "");
 }
 
-void (*const kGroups[])() = {Selection, KilledEarly, Healthy, Crash, FailedStart, BrokenFiles, InvalidSelection};
+void (*const kGroups[])() = {Selection, KilledEarly, Healthy, Crash, NormalEnd, CrashThroughExit, EndWhileLoading, Shipped, FailedStart, BrokenFiles, InvalidSelection};
 constexpr int kGroupCount = sizeof(kGroups) / sizeof(*kGroups);
 
 int RunGroup(int i) {

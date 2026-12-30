@@ -1,4 +1,5 @@
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #include <windows.h>
 
@@ -15,6 +16,9 @@ struct ThroseHost {
     const wchar_t* folder;  // Folder of the recorder, without a trailing backslash. Copy it to keep it.
     void(__cdecl* healthy)();  // Call once the game is running normally. May be called from any thread.
 };
+
+// Every loader with interface 1 has at least the fields up to here. Check the size before reading a later field.
+constexpr uint32_t kThroseHostMinSize = offsetof(ThroseHost, healthy) + sizeof(ThroseHost::healthy);
 
 enum ThroseResult : int32_t {
     kThroseRunning = 0,  // The DLL stays loaded until the process ends.

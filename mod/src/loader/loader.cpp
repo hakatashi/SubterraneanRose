@@ -13,16 +13,32 @@ constexpr int kMaxUnfinishedStarts = 2;
 // One byte is appended to this file at every start, and the file is deleted when the start turns out to be fine.
 // Its size is therefore the number of consecutive starts that did not finish.
 wchar_t g_starts[1024];
-std::atomic<bool> g_unconfirmed{false};
 ThroseRoute g_route;
 
-void __cdecl ConfirmStart() {
-    if (g_unconfirmed.exchange(false)) DeleteFileW(g_starts);
+// What to do with the count when the process ends.
+enum class Start {
+    kSettled,  // Nothing. The count is already right.
+    kLoading,  // The recorder did not get to run, so take back this start.
+    kRunning,  // The game ended normally, so forget all unfinished starts.
+};
+std::atomic<Start> g_start{Start::kSettled};
+std::atomic<bool> g_crashed{false};
+
+// The C runtime of a game may end the process with ExitProcess after a crash, which looks like a normal end.
+// This is the last of the vectored handlers, but it also sees errors that the game handles by itself.
+LONG CALLBACK NoteCrash(EXCEPTION_POINTERS* e) {
+    if ((e->ExceptionRecord->ExceptionCode & 0xF0000000) == 0xC0000000) g_crashed = true;
+    return EXCEPTION_CONTINUE_SEARCH;
 }
 
-int64_t FileSize(const std::wstring& path) {
+void __cdecl ConfirmStart() {
+    if (g_start.exchange(Start::kSettled) != Start::kSettled) DeleteFileW(g_starts);
+}
+
+// Used while the process ends, so it must not allocate memory.
+int64_t FileSize(const wchar_t* path) {
     WIN32_FILE_ATTRIBUTE_DATA d;
-    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) return -1;
+    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &d)) return -1;
     if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) return -1;
     return static_cast<int64_t>(d.nFileSizeHigh) << 32 | d.nFileSizeLow;
 }
@@ -106,11 +122,12 @@ enum class Outcome { kRunning, kTryNext, kStop };
 
 Outcome Try(const std::wstring& folder, const std::wstring& starts) {
     const std::wstring dll = folder + L"\\throse.dll";
-    if (FileSize(dll) <= 0 || starts.size() >= sizeof(g_starts) / sizeof(*g_starts)) return Outcome::kTryNext;
-    if (FileSize(starts) >= kMaxUnfinishedStarts) return Outcome::kTryNext;
+    if (FileSize(dll.c_str()) <= 0 || starts.size() >= sizeof(g_starts) / sizeof(*g_starts)) return Outcome::kTryNext;
+    if (FileSize(starts.c_str()) >= kMaxUnfinishedStarts) return Outcome::kTryNext;
     lstrcpyW(g_starts, starts.c_str());
     // Without the count, a broken version could never be abandoned.
     if (!AddStart()) return Outcome::kStop;
+    g_start = Start::kLoading;
 
     // Keep Windows from showing a message box if the file is broken.
     DWORD mode = 0;
@@ -120,21 +137,32 @@ Outcome Try(const std::wstring& folder, const std::wstring& starts) {
     const auto start = h ? reinterpret_cast<ThroseStart>(GetProcAddress(h, "throse_start")) : nullptr;
     if (!start) {
         if (h) FreeLibrary(h);
-        UndoStart();
+        if (g_start.exchange(Start::kSettled) == Start::kLoading) UndoStart();
         return Outcome::kTryNext;
     }
 
     const ThroseHost host = {sizeof(host), kThroseInterface, g_route, folder.c_str(), ConfirmStart};
-    g_unconfirmed = true;
     const int32_t result = start(&host);
-    if (result == kThroseRunning) return Outcome::kRunning;
+    if (result == kThroseRunning) {
+        // The recorder may have called healthy already.
+        Start loading = Start::kLoading;
+        g_start.compare_exchange_strong(loading, Start::kRunning);
+        return Outcome::kRunning;
+    }
     // A failed start stays counted even if the game ends normally.
-    if (g_unconfirmed.exchange(false) && result == kThroseDormant) UndoStart();
+    if (g_start.exchange(Start::kSettled) == Start::kLoading && result == kThroseDormant) UndoStart();
     FreeLibrary(h);
     return Outcome::kStop;
 }
 
-bool Load() {
+// The code of this DLL is needed until the process ends.
+bool Pin() {
+    HMODULE self;
+    return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                              reinterpret_cast<LPCWSTR>(&ClaimProcess), &self);
+}
+
+bool FindRecorder() {
     const std::wstring data = DataFolder(), here = LoaderFolder();
     if (data.empty() || here.empty()) return false;
     const std::wstring starts = data + L"\\starts";
@@ -158,6 +186,13 @@ bool Load() {
     return Try(bundled, starts + name) == Outcome::kRunning;
 }
 
+bool Load() {
+    void* const handler = AddVectoredExceptionHandler(0, NoteCrash);
+    if (FindRecorder()) return true;
+    if (handler) RemoveVectoredExceptionHandler(handler);
+    return false;
+}
+
 DWORD WINAPI LoadThread(void*) {
     Load();
     return 0;
@@ -167,19 +202,22 @@ DWORD WINAPI LoadThread(void*) {
 bool LoaderStart(ThroseRoute route) {
     if (!ClaimProcess()) return false;
     g_route = route;
-    return Load();
+    if (!Load()) return false;
+    // thcrap unloads its plugins before the process ends, which would hide the end from this DLL.
+    Pin();
+    return true;
 }
 
-void LoaderStartAsync(ThroseRoute route, HINSTANCE self) {
-    if (!ClaimProcess()) return;
+void LoaderStartAsync(ThroseRoute route) {
+    if (!ClaimProcess() || !Pin()) return;
     g_route = route;
-    // The thread runs code of this DLL, so the DLL must not be unloaded.
-    HMODULE pinned;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-                            reinterpret_cast<LPCWSTR>(self), &pinned))
-        return;
     // Windows starts the thread only after DllMain has returned.
     if (const HANDLE t = CreateThread(nullptr, 0, LoadThread, nullptr, 0, nullptr)) CloseHandle(t);
 }
 
-void LoaderProcessExit() { ConfirmStart(); }
+void LoaderProcessExit() {
+    if (g_crashed) return;
+    const Start s = g_start.exchange(Start::kSettled);
+    if (s == Start::kLoading) UndoStart();
+    if (s == Start::kRunning) DeleteFileW(g_starts);
+}

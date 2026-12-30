@@ -18,9 +18,9 @@ $(B)/%.dll: $(wildcard src/*/*.h) Makefile
 	@mkdir -p $(B)
 	$(CXX) $(CXXFLAGS) -shared $(LDFLAGS) -o $@ $(filter %.cpp %.def,$^) $(LIBS)
 
-$(B)/%.exe: tests/%.cpp Makefile
+$(B)/%.exe: tests/%.cpp $(wildcard src/*/*.h) Makefile
 	@mkdir -p $(B)
-	$(CXX) $(CXXFLAGS) -municode $(LDFLAGS) -o $@ $<
+	$(CXX) $(CXXFLAGS) -municode $(LDFLAGS) -o $@ $(filter %.cpp,$^)
 
 # A private prefix, so that the user's Wine settings are neither used nor changed.
 # Without the override, Wine loads its own dinput8.dll even if the full path of the proxy is given.

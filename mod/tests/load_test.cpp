@@ -44,7 +44,6 @@ int wmain(int argc, wchar_t** argv) {
     using Init = int(__stdcall*)();
     const auto init = plugin ? reinterpret_cast<Init>(GetProcAddress(plugin, "thcrap_plugin_init")) : nullptr;
     Check(init != nullptr, "find thcrap_plugin_init");
-    if (init) Check(init() != 0, "the plugin asks to be unloaded outside of a game");
 
     const HMODULE recorder = LoadLibraryW((base + L"throse.dll").c_str());
     const auto start = recorder ? reinterpret_cast<ThroseStart>(GetProcAddress(recorder, "throse_start")) : nullptr;

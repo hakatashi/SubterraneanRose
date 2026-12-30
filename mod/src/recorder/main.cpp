@@ -3,6 +3,7 @@
 
 #include <atomic>
 
+#include "../shared/abort.h"
 #include "../shared/host.h"
 #include "game.h"
 
@@ -38,9 +39,10 @@ DWORD WINAPI HookThread(void*) {
 }  // namespace
 
 extern "C" __declspec(dllexport) int32_t __cdecl throse_start(const ThroseHost* host) {
-    if (host->version != kThroseInterface || host->size < sizeof(ThroseHost)) return kThroseFailed;
+    if (host->version != kThroseInterface || host->size < kThroseHostMinSize) return kThroseFailed;
     g_game = IdentifyGame();
     if (!g_game) return kThroseDormant;
+    TerminateOnAbort();
     g_healthy = host->healthy;
     const HANDLE t = CreateThread(nullptr, 0, HookThread, nullptr, 0, nullptr);
     if (!t) return kThroseFailed;

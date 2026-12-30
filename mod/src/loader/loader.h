@@ -5,7 +5,7 @@
 bool LoaderStart(ThroseRoute route);
 
 // Same as LoaderStart, but loads the recorder on another thread, so it can be called from DllMain.
-void LoaderStartAsync(ThroseRoute route, HINSTANCE self);
+void LoaderStartAsync(ThroseRoute route);
 
 // Call from DllMain when the process ends normally.
 void LoaderProcessExit();
