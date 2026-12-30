@@ -1,9 +1,11 @@
 #pragma once
-#include <windows.h>
+#include "../shared/host.h"
 
-// How the loader got into the game.
-enum class Route { kProxy, kThcrap };
+// Loads the recorder. Returns true if it is running in this process. Must not be called from DllMain.
+bool LoaderStart(ThroseRoute route);
 
-// Starts recording. Returns false if there is nothing to do in this process.
-// Loading the recorder is not implemented yet, so this always returns false.
-bool LoaderStart(Route route);
+// Same as LoaderStart, but loads the recorder on another thread, so it can be called from DllMain.
+void LoaderStartAsync(ThroseRoute route);
+
+// Call from DllMain when the process ends normally.
+void LoaderProcessExit();
