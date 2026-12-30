@@ -15,6 +15,7 @@
 #include "../src/recorder/ring.h"
 #include "../src/recorder/rows.h"
 #include "../src/recorder/stage_clock.h"
+#include "../src/recorder/writer.h"
 
 namespace {
 int g_failed = 0;
@@ -277,6 +278,64 @@ void TestRing() {
     Check(ok && !ring.Front(), "all items arrive in order on another thread");
 }
 
+// The contents of the files in the folder, which are deleted.
+std::vector<std::string> TakeFiles(const std::wstring& folder) {
+    std::vector<std::string> files;
+    WIN32_FIND_DATAW found;
+    const HANDLE find = FindFirstFileW((folder + L"\\*.log").c_str(), &found);
+    if (find == INVALID_HANDLE_VALUE) return files;
+    do {
+        const std::wstring path = folder + L"\\" + found.cFileName;
+        std::string text;
+        if (FILE* const file = _wfopen(path.c_str(), L"rb")) {
+            char buf[4096];
+            while (const size_t n = fread(buf, 1, sizeof(buf), file)) text.append(buf, n);
+            fclose(file);
+        }
+        files.push_back(text);
+        DeleteFileW(path.c_str());
+    } while (FindNextFileW(find, &found));
+    FindClose(find);
+    return files;
+}
+
+// What happens to the frames that are left when the process ends.
+void TestProcessExit() {
+    wchar_t temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    const std::wstring folder = temp + (L"throse_rows_test_" + std::to_wstring(GetCurrentProcessId()));
+    if (!CreateDirectoryW(folder.c_str(), nullptr)) return Check(false, "make a folder");
+    static const uint8_t code = 0;
+    Game game{};
+    game.id = "th11";
+    game.vpatch = L"none.dll";
+    game.thprac_hook = reinterpret_cast<uintptr_t>(&code);
+    const auto ends = [](const std::string& s) { return s.size() > 12 && s.substr(s.size() - 12) == "end\tunknown\n"; };
+    const Frame first = FirstFrame();
+    {
+        Writer writer(game, folder, "{}");
+        writer.Add(first, false);
+        writer.Finish();
+        Check(TakeFiles(folder).empty(), "no run begins while the process ends");
+    }
+    Writer writer(game, folder, "{}");
+    writer.Add(first);
+    Frame f = first;
+    Advance(f);
+    f.lives = 1;
+    writer.Add(f, false);
+    Frame title = f;
+    title.playing = false;
+    title.title = true;
+    writer.Add(title, false);
+    writer.Add(first, false);
+    writer.Finish();
+    const std::vector<std::string> files = TakeFiles(folder);
+    Check(files.size() == 1 && files[0].find("\nlives\t1\n") != std::string::npos && ends(files[0]),
+          "the current run is completed, and the next one does not begin");
+    RemoveDirectoryW(folder.c_str());
+}
+
 int Print(const wchar_t* path) {
     FILE* const file = _wfopen(path, L"rb");
     if (!file) return 1;
@@ -303,5 +362,6 @@ int wmain(int argc, wchar_t** argv) {
     TestStageClock();
     TestEcl();
     TestRing();
+    TestProcessExit();
     return g_failed ? 1 : 0;
 }

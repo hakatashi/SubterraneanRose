@@ -93,10 +93,10 @@ void Writer::Begin(const Frame& f) {
             ",\"score_unit\":" + std::to_string(game_.score_unit) + ",\"sample\":" + kSampleColumns + "}\n";
 }
 
-void Writer::Add(const Frame& f) {
+void Writer::Add(const Frame& f, bool may_begin) {
     // For now, a file lasts until the title screen. Retries and continues will start a new one (issue #15).
     if (active_ && f.playing && f.replay != replay_) Finish();
-    if (!active_ && f.playing) Begin(f);
+    if (!active_ && f.playing && may_begin) Begin(f);
     if (file_) rows_->Add(f, text_);
     if (active_ && !f.playing && f.title) Finish();
 }

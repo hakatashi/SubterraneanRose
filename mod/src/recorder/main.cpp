@@ -63,12 +63,12 @@ HRESULT WINAPI OnPresent(void* self, const RECT* from, const RECT* to, HWND wind
     return g_present.load()(self, from, to, window, dirty);
 }
 
-void Drain() {
+void Drain(bool may_begin) {
     while (const Frame* f = g_ring.Front()) {
 #ifdef THROSE_MEASURE
         KeepFrame(*f);
 #endif
-        g_writer->Add(*f);
+        g_writer->Add(*f, may_begin);
         g_ring.Pop();
     }
 }
@@ -91,7 +91,7 @@ DWORD WINAPI WriterThread(void*) {
     if (!Hook()) return 0;
     for (;;) {
         g_writing = true;
-        Drain();
+        Drain(true);
         g_writer->Flush();
         g_writing = false;
         Sleep(kWriterPause);
@@ -99,10 +99,11 @@ DWORD WINAPI WriterThread(void*) {
 }
 
 // Windows has already stopped the other threads. If the writer was in the middle of something, its data cannot be
-// trusted, and the file stays as it is after a crash.
+// trusted, and the file stays as it is after a crash. This runs in DllMain, so it only completes the current file.
+// A run that began after the last round of the writer, less than about 0.1 seconds ago, is not recorded.
 void ProcessExit() {
     if (!g_writer || g_writing) return;
-    Drain();
+    Drain(false);
     g_writer->Finish();
 #ifdef THROSE_MEASURE
     WriteMeasurement();
