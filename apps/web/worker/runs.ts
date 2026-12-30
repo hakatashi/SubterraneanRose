@@ -46,8 +46,8 @@ export async function findRun(env: Env, userId: string, id: string) {
 /** Analyzes a stored log. An exception makes the queue try again. */
 export async function processRun(env: Env, module: WebAssembly.Module, run: RunMessage, attempts: number): Promise<void> {
   // Running out of CPU time or memory kills the Worker without a chance to record it. So the last attempt
-  // records the failure first, and replaces it if it succeeds.
-  if (attempts > MAX_RETRIES) await finish(env, run, { status: "failed", error: "internal_error", summary: null, analysisVersion: null });
+  // records the failure first, and replaces it if it succeeds. The result of an earlier analysis stays.
+  if (attempts > MAX_RETRIES) await finish(env, run, { status: "failed", error: "internal_error", summary: null, analysisVersion: null }, { keepDone: true });
 
   const stored = await env.BUCKET.get(key(run, "log.gz"));
   if (!stored) throw new Error("The log of a queued run is missing");
@@ -65,10 +65,11 @@ export async function processRun(env: Env, module: WebAssembly.Module, run: RunM
   await finish(env, run, { status: "done", error: null, summary: JSON.stringify(result.summary), analysisVersion: result.version });
 }
 
-async function finish(env: Env, { userId, runId }: RunMessage, row: RunRow): Promise<void> {
-  await env.DB.prepare(
-    `update "run" set "status" = ?, "error" = ?, "summary" = ?, "analysisVersion" = ?, "updatedAt" = ? where "id" = ?`,
+async function finish(env: Env, { userId, runId }: RunMessage, row: RunRow, { keepDone = false } = {}): Promise<void> {
+  const { meta } = await env.DB.prepare(
+    `update "run" set "status" = ?, "error" = ?, "summary" = ?, "analysisVersion" = ?, "updatedAt" = ? where "id" = ?${keepDone ? ` and "status" <> 'done'` : ""}`,
   ).bind(row.status, row.error, row.summary, row.analysisVersion, new Date().toISOString(), runId).run();
+  if (!meta.changes) return;
   try {
     await env.NOTIFIER.getByName(userId).notifyRun(runId);
   } catch (error) {

@@ -9,6 +9,8 @@ const cookie = process.env.SESSION_COOKIE;
 if (!cookie) throw new Error("SESSION_COOKIE is not set");
 const SAMPLES = new URL("../../../packages/event-format/samples/", import.meta.url);
 const headers = { cookie, origin };
+/** A bit less than retry_delay in wrangler.jsonc. A notification that takes longer means that an attempt failed. */
+const RETRY_MS = 9000;
 let failures = 0;
 
 function report(ok: boolean, text: string) {
@@ -42,6 +44,8 @@ function largeLog(): string {
 
 /** When the notification of each run arrived. It can be earlier than the response that tells the ID. */
 const arrived = new Map<string, number>();
+const describe = (notice: number | null) =>
+  notice === null ? " (no notification)" : notice >= RETRY_MS ? ` (retried, ${(notice / 1000).toFixed(0)} s)` : "";
 const waiting = new Map<string, () => void>();
 // Node.js accepts headers here, unlike browsers.
 const socket = new WebSocket(`${origin.replace(/^http/, "ws")}/api/notifications`, { headers } as unknown as string[]);
@@ -56,9 +60,9 @@ socket.addEventListener("message", ({ data }) => {
 });
 
 /** Sends a log and waits for the notification. Returns the result and the times in milliseconds. */
-async function run(body: Uint8Array, timeout = 60_000) {
+async function run(body: Uint8Array, { timeout = 60_000, clientRunId = crypto.randomUUID() as string } = {}) {
   const start = performance.now();
-  const sent = await fetch(`${origin}/api/diagnostics/runs/${crypto.randomUUID()}`, { method: "PUT", body: body as BodyInit, headers });
+  const sent = await fetch(`${origin}/api/diagnostics/runs/${clientRunId}`, { method: "PUT", body: body as BodyInit, headers });
   if (!sent.ok) throw new Error(`Sending failed: ${sent.status} ${await sent.text()}`);
   const accepted = performance.now();
   const { id } = (await sent.json()) as { id: string };
@@ -77,7 +81,7 @@ const anonymous = await fetch(`${origin}/api/diagnostics/runs/${crypto.randomUUI
 report(anonymous.status === 401, `without a login: ${anonymous.status}`);
 
 // Not gzip, so that every attempt throws an exception. This takes about 30 seconds, so it runs alongside the rest.
-const breaking = run(Buffer.from("not gzip"), 180_000);
+const breaking = run(Buffer.from("not gzip"), { timeout: 180_000 });
 
 const expected = JSON.parse(readFileSync(new URL("expected.json", SAMPLES), "utf8")) as Record<string, { status: string }>;
 for (const [name, { status, ...summary }] of Object.entries(expected)) {
@@ -85,8 +89,17 @@ for (const [name, { status, ...summary }] of Object.entries(expected)) {
   const ok = status === "ok"
     ? result.status === "done" && isDeepStrictEqual(result.summary, summary) && Array.isArray(result.detail?.stages)
     : result.status === "failed" && result.error === (status === "invalid" ? "invalid_log" : status);
-  report(ok && notice !== null, `${name}: ${result.status} ${result.error ?? ""}${notice === null ? " (no notification)" : ""}`);
+  report(ok && notice !== null && notice < RETRY_MS, `${name}: ${result.status} ${result.error ?? ""}${describe(notice)}`);
 }
+
+// The first log has to survive when the same run is sent again.
+const clientRunId = crypto.randomUUID();
+const [first, second] = ["gameover-continue.log", "continued.log"].map((name) => gzipSync(readFileSync(new URL(name, SAMPLES))));
+const before = await run(first!, { clientRunId });
+arrived.delete(before.id);
+const after = await run(second!, { clientRunId });
+report(after.id === before.id && after.notice !== null && after.result.status === "done" && after.result.summary.end === "gameover",
+  "sending the same run again keeps the first log");
 
 const text = largeLog();
 const large = gzipSync(text);
@@ -94,10 +107,10 @@ console.log(`Large log: ${text.length} bytes, ${large.length} compressed, ${text
 const times: { upload: number; notice: number }[] = [];
 for (let i = 0; i < Number(count); i++) {
   const { id, result, upload, notice } = await run(large);
-  if (result.status !== "done" || notice === null) report(false, `large log ${id}: ${result.status} ${result.error ?? ""}`);
+  if (result.status !== "done" || notice === null || notice >= RETRY_MS) report(false, `large log ${id}: ${result.status} ${result.error ?? ""}${describe(notice)}`);
   else times.push({ upload, notice });
 }
-report(times.length === Number(count), `${times.length} of ${count} large logs analyzed and announced`);
+report(times.length === Number(count), `${times.length} of ${count} large logs analyzed at the first attempt and announced`);
 for (const key of ["upload", "notice"] as const) {
   const v = times.map((t) => t[key]).sort((a, b) => a - b);
   if (v.length) console.log(`${key} (ms): median ${v[v.length >> 1]!.toFixed(0)}, max ${v.at(-1)!.toFixed(0)}`);
@@ -105,7 +118,7 @@ for (const key of ["upload", "notice"] as const) {
 
 console.log("Waiting for the broken file to use up its attempts");
 const broken = await breaking;
-report(broken.result.status === "failed" && broken.result.error === "internal_error" && (broken.notice ?? 0) > 1000,
+report(broken.result.status === "failed" && broken.result.error === "internal_error" && (broken.notice ?? 0) > 2 * RETRY_MS,
   `broken file: ${broken.result.status} ${broken.result.error ?? ""} after ${((broken.notice ?? NaN) / 1000).toFixed(0)} s`);
 
 socket.close();

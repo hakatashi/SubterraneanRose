@@ -37,7 +37,7 @@ function d1(db: DatabaseSync) {
     prepare: (sql: string) => ({
       bind: (...values: (string | number | null)[]) => ({
         first: async () => db.prepare(sql).get(...values) ?? null,
-        run: async () => db.prepare(sql).run(...values),
+        run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...values).changes) } }),
       }),
     }),
   } as unknown as D1Database;
@@ -150,6 +150,16 @@ test("a run is marked as failed only at the last attempt", async () => {
   }
   await expect(processRun(env, wasm, message!, MAX_RETRIES + 1)).rejects.toThrow();
   expect(await read()).toMatchObject({ status: "failed", error: "internal_error" });
+  expect(notices).toHaveLength(1);
+});
+
+test("a failure after sending a run again keeps the earlier result", async () => {
+  await send(sample("gameover-continue.log"));
+  await work();
+  await send(sample("gameover-continue.log"));
+  objects.delete(`runs/allowed/${ID}/log.gz`);
+  await expect(work(MAX_RETRIES + 1)).rejects.toThrow();
+  expect(await read()).toMatchObject({ status: "done", error: null, summary: { end: "gameover" } });
   expect(notices).toHaveLength(1);
 });
 
