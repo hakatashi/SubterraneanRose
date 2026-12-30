@@ -1,0 +1,8 @@
+{
+  "name": "@subrose/mod",
+  "private": true,
+  "scripts": {
+    "build": "make",
+    "test": "make test"
+  }
+}
