@@ -14,6 +14,7 @@
 #include "../src/recorder/ecl.h"
 #include "../src/recorder/ring.h"
 #include "../src/recorder/rows.h"
+#include "../src/recorder/stage_clock.h"
 
 namespace {
 int g_failed = 0;
@@ -175,6 +176,41 @@ void TestTime() {
     }
 }
 
+void TestDropped() {
+    const std::string rest = STATES("0\t68240\t1.000", "1", "2") "clock\t0\nsample\t0\t5000000\t0\t0\t0\t0.000\t400.000\n";
+    std::string ignored;
+    Frame f = FirstFrame();
+    f.stage_frame = 500;
+    Rows rows;
+    rows.Add(f, ignored);
+    f.dropped = true;
+    f.stage_frame = 1;
+    CheckRows(rows, f, ("f\t600\t1\t1\nrewind\t500\ngap\t500\n" + rest).c_str(), "a loss is written even if the stage starts again");
+    f.playing = false;
+    CheckRows(rows, f, "", "frames were dropped, and a stage is loaded");
+    f.dropped = false;
+    f.playing = true;
+    f.stage = 2;
+    CheckRows(rows, f, ("f\t600\t2\t1\ngap\t1\n" + rest).c_str(), "the loss is written with the next stage");
+    f.stage_frame++;
+    CheckRows(rows, f, "", "but only once");
+}
+
+void TestStageClock() {
+    StageClock c;
+    c.Update(0, 0, false, false);
+    c.Update(1, 1, true, false);
+    c.Update(1, 0, true, false);
+    c.Update(1, 1, true, false);
+    Check(c.settled() && !c.Update(1, 2, true, false) && c.settled(), "a stage goes on");
+    c.Update(2, 2, true, false);
+    Check(!c.settled(), "the number of the stage is ahead");
+    c.Update(2, 0, true, false);
+    c.Update(2, 1, true, false);
+    Check(c.settled(), "the next stage has started");
+    Check(c.Update(3, 5000, true, true) && c.settled(), "in the middle of another stage after frames were dropped");
+}
+
 void Put(std::vector<uint8_t>& to, size_t at, uint32_t value, int size) {
     if (to.size() < at + size) to.resize(at + size);
     memcpy(&to[at], &value, size);
@@ -263,6 +299,8 @@ int wmain(int argc, wchar_t** argv) {
     TestRows();
     TestBoss();
     TestTime();
+    TestDropped();
+    TestStageClock();
     TestEcl();
     TestRing();
     return g_failed ? 1 : 0;

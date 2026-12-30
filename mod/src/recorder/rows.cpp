@@ -55,6 +55,7 @@ void Rows::Add(const Frame& f, std::string& out) {
     now_ = &f;
     out_ = &out;
     began_ = false;
+    lost_ |= f.dropped;
     if (!f.playing) {
         // The other values are gone, but the next screen tells how the stage ended.
         full_ = false;
@@ -71,13 +72,14 @@ void Rows::Add(const Frame& f, std::string& out) {
     const Frame& p = last_;
     const bool rewound = !first_ && f.stage == p.stage && f.stage_frame < p.stage_frame;
     const bool skipped = !first_ && f.stage == p.stage && f.stage_frame > p.stage_frame + 1;
-    full_ = first_ || f.dropped || rewound || f.stage != p.stage;
+    full_ = first_ || lost_ || rewound || f.stage != p.stage;
     if (first_) {
         Row("credit\t1\t%s", f.continues ? Text(f.continues).c_str() : "0");
         clock_start_ = f.clock;
     }
     if (rewound) Row("rewind\t%" PRId32, p.stage_frame);
-    if (skipped || (f.dropped && !first_ && !rewound)) Row("gap\t%" PRId32, p.stage_frame);
+    if (skipped || (lost_ && !first_)) Row("gap\t%" PRId32, p.stage_frame);
+    lost_ = false;
 
     for (int i = 0; i < kEclFiles; i++) {
         const EclFile& e = f.ecl[i];
@@ -86,7 +88,7 @@ void Rows::Add(const Frame& f, std::string& out) {
         else Row("ecl\t%d\t-", i);
     }
     if (full_ || f.main != p.main)
-        Row("main\t%s\t%s", Text(f.main).c_str(), f.main ? Text(std::optional(f.main_time)).c_str() : "-");
+        Row("main\t%s\t%s", Text(f.main).c_str(), Text(f.main_time).c_str());
     for (int i = 0; i < kBossSlots; i++) {
         const Boss &b = f.boss[i], &before = p.boss[i];
         const bool appeared = b.present && (full_ || !before.present);

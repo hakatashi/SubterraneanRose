@@ -95,9 +95,10 @@ void Writer::Begin(const Frame& f) {
 
 void Writer::Add(const Frame& f) {
     // For now, a file lasts until the title screen. Retries and continues will start a new one (issue #15).
-    if (active_ && ((!f.playing && f.title) || (f.playing && f.replay != replay_))) Finish();
+    if (active_ && f.playing && f.replay != replay_) Finish();
     if (!active_ && f.playing) Begin(f);
     if (file_) rows_->Add(f, text_);
+    if (active_ && !f.playing && f.title) Finish();
 }
 
 void Writer::Flush(bool now) {

@@ -46,7 +46,7 @@ struct Frame {
 
     EclFile ecl[kEclFiles];
     std::optional<Location> main;
-    float main_time = 0;
+    std::optional<float> main_time;
     Boss boss[kBossSlots];
     Value spell, spell_flags, player, bombing, lives, life_pieces, continues, keys, msg, flags, mode;
     Value menu, menu_item, menu_clear;

@@ -13,6 +13,7 @@ struct Game {
     uintptr_t thprac_hook;      // An instruction that thprac replaces, and its first byte without thprac.
     uint8_t thprac_original;
     void (*read)(Frame& frame);  // Fills in everything except `tick`, `clock` and `dropped`. Only called on the game thread.
+    // If `dropped` is set, frames were skipped, so nothing may be concluded from the last call.
 };
 
 // Returns nullptr if the exe of this process is not a supported version.

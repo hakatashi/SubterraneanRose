@@ -20,6 +20,7 @@ private:
 
     Frame last_;
     bool first_ = true;
+    bool lost_ = false;  // Frames were dropped, and the log does not say so yet.
     bool full_ = false;  // Write all states, even if they have not changed.
     int64_t clock_start_ = 0, clock_last_ = 0;
 

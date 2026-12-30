@@ -2,6 +2,7 @@
 #include "ecl.h"
 #include "game.h"
 #include "memory.h"
+#include "stage_clock.h"
 
 namespace {
 constexpr uintptr_t kScore = 0x4a56e4, kPower = 0x4a56e8, kPiv = 0x4a56f0, kSignal = 0x4a56f4, kCharacter = 0x4a5710,
@@ -18,11 +19,12 @@ Memory g_memory;
 
 struct LoadedEcl {
     uintptr_t base = 0;
+    bool known = false;  // The file could be read.
     EclIndex index;
 };
 LoadedEcl g_ecl[kEclFiles];
 bool g_playing;
-int32_t g_stage, g_stage_frame;  // g_stage is the stage that g_stage_frame belongs to.
+StageClock g_clock;
 
 // The files of the next stage may be loaded to the same address, so `again` reads them even if nothing seems new.
 void ReadEclFiles(uintptr_t enemies, bool again, Frame& f) {
@@ -30,11 +32,12 @@ void ReadEclFiles(uintptr_t enemies, bool again, Frame& f) {
     for (int i = 0; i < kEclFiles; i++) {
         LoadedEcl& e = g_ecl[i];
         const uintptr_t base = files ? g_memory.Pointer(files + 0xc + 4 * i) : 0;
-        if (base != e.base || again) {
-            e.base = base && ReadEcl(reinterpret_cast<const uint8_t*>(base), g_memory.Readable(base), e.index) ? base : 0;
+        if (base != e.base || again || !e.known) {
+            e.base = base;
+            e.known = base && ReadEcl(reinterpret_cast<const uint8_t*>(base), g_memory.Readable(base), e.index);
         }
         f.ecl[i].loaded = e.base != 0;
-        if (e.base) f.ecl[i].layout = e.index.layout;
+        if (e.known) f.ecl[i].layout = e.index.layout;
     }
 }
 
@@ -42,7 +45,7 @@ std::optional<Location> Locate(uintptr_t instruction) {
     std::optional<Location> best;
     for (int i = 0; i < kEclFiles; i++) {
         const uintptr_t base = g_ecl[i].base;
-        if (!base || instruction < base || instruction - base > 0x100000) continue;
+        if (!g_ecl[i].known || instruction < base || instruction - base > 0x100000) continue;
         const uint32_t offset = instruction - base;
         if (!best || offset < best->offset) best = {i, offset};
     }
@@ -76,7 +79,7 @@ void ReadEnemies(uintptr_t enemies, Frame& f) {
         const std::optional<Location> at = enemy ? Locate(g_memory.Pointer(enemy + 0xc)) : std::nullopt;
         if (!at || !g_ecl[at->file].index.InMain(at->offset)) continue;
         f.main = at;
-        f.main_time = g_memory.Get<float>(enemy + 8).value_or(0);
+        f.main_time = g_memory.Get<float>(enemy + 8);
         break;
     }
 }
@@ -93,13 +96,9 @@ void ReadTh11(Frame& f) {
     const uintptr_t game = m.Pointer(kGameThread), player = m.Pointer(kPlayer), enemies = m.Pointer(kEnemies);
     f.replay = game && m.Get(game + 0x74) == 1;
     const bool demo = f.replay && (f.flags.value_or(0) & kDemoFlag);
-    // At the end of a stage, the game goes to the next number a few frames before it leaves the old stage.
-    // The number of the frame starts again only with the new one.
-    const bool restarted = !game || f.stage_frame <= 0 || f.stage_frame < g_stage_frame;
-    if (restarted) g_stage = f.stage;
-    g_stage_frame = f.stage_frame;
+    const bool restarted = g_clock.Update(f.stage, f.stage_frame, game != 0, f.dropped);
     // While a stage is loaded, its frame is 0, and the values differ from run to run.
-    f.playing = game && player && enemies && f.stage_frame > 0 && f.stage == g_stage && !demo;
+    f.playing = game && player && enemies && f.stage_frame > 0 && g_clock.settled() && !demo;
     const bool again = !g_playing || restarted || f.stage_frame <= 1;
     g_playing = f.playing;
     if (!f.playing) return;
