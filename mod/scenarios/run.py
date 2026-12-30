@@ -149,8 +149,8 @@ def play(config, build, steps, out, replay, options):
     return (out / "run.log").read_text(errors="replace")
 
 
-def check(out, steps, printed, runs):
-    """Return the problems of one session. `runs` is a list of RUNS."""
+def check(out, steps, printed, runs, sender=False):
+    """Return the problems of one session. `runs` is a list of RUNS. `sender` tells if the sender was there."""
     log = out / "driver.log"
     rows = [line.split("\t") for line in log.read_text().splitlines()] if log.exists() else []
     done = [r[2] for r in rows if r[1] == "done"]
@@ -168,6 +168,9 @@ def check(out, steps, printed, runs):
         problems.append("the loader did not run")
     elif any(starts.iterdir()):
         problems.append("the recorder did not report a healthy start")
+    # Without a token this is all it leaves, but it does so even if there is nothing to send.
+    if sender and not (out / "throse" / "sender.lock").exists():
+        problems.append("the sender did not run")
     logs = records(out)[1:]
     if not logs:
         problems.append("the recorder wrote no log")
@@ -235,7 +238,7 @@ def run_turn(config, build, folder, sessions, options, slots):
                 break
             notes.append(f"{folder.name}/{i}: crashed before the first stage, started again")
             shutil.move(out, out.with_name(f"{i}-crash{start}"))
-        problems = check(out, steps, printed, runs)
+        problems = check(out, steps, printed, runs, (build / "throse-sender.exe").exists())
         if problems:
             return [f"{folder.name}/{i}: {p}" for p in problems], notes
         replay = out / "replay"
