@@ -4,7 +4,9 @@ import tempfile
 import unittest
 
 import check_docs
+import check_messages
 import check_public
+import check_versions
 
 RULES = check_public.PUBLIC_RULES + check_public.parse_patterns("# comment\nsecret term\tsecret-?word\n")
 
@@ -86,6 +88,34 @@ class DocsTest(unittest.TestCase):
         self.assertIn("heading not found", self.check("README.md", "[a](docs/design.md#nai)"))
         self.assertIn("§9", self.check("README.md", "§9"))
         self.assertIn("too large", self.check("mod/AGENTS.md", "x\n" * 101))
+
+
+class MessagesTest(unittest.TestCase):
+    def check(self, ja, en, zh):
+        return " ".join(check_messages.check("m", {"ja": ja, "en": en, "zh-Hans": zh}))
+
+    def test_ok(self):
+        self.assertEqual(self.check({"a": "{{n}} x %{m}"}, {"a": "%{m} y {{n}}"}, {"a": "{{n}}%{m}"}), "")
+
+    def test_broken(self):
+        self.assertIn("zh-Hans.json not found", self.check({"a": "x"}, {"a": "x"}, None))
+        self.assertIn("missing or empty in en", self.check({"a": "x"}, {}, {"a": "x"}))
+        self.assertIn("missing or empty in zh-Hans", self.check({"a": "x"}, {"a": "x"}, {"a": " "}))
+        self.assertIn("variables differ", self.check({"a": "{{n}}"}, {"a": "{{ n, number }}"}, {"a": "{{m}}"}))
+        self.assertIn("variables differ", self.check({"a": "%{n}"}, {"a": "%{n}"}, {"a": "%{m}"}))
+
+
+class VersionsTest(unittest.TestCase):
+    def check(self, tools, manager):
+        return " ".join(check_versions.check(tools, {"packageManager": manager}))
+
+    def test_ok(self):
+        self.assertEqual(self.check("nodejs 1.0.0\npnpm 2.0.0 # comment\n", "pnpm@2.0.0+sha512.abc"), "")
+
+    def test_broken(self):
+        self.assertIn("2.0.0 in .tool-versions but 2.0.1", self.check("nodejs 1.0.0\npnpm 2.0.0\n", "pnpm@2.0.1"))
+        self.assertIn("nodejs must have", self.check("pnpm 2.0.0\n", "pnpm@2.0.0"))
+        self.assertIn("packageManager", self.check("nodejs 1.0.0\npnpm 2.0.0\n", ""))
 
 
 if __name__ == "__main__":

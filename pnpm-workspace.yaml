@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  # Not JavaScript. Their package.json only lets pnpm run the build and the tests.
+  - mod
+  - packages/*
+  - sender
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+# Avoid packages published within the last 7 days (in minutes).
+minimumReleaseAge: 10080
