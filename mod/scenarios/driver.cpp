@@ -6,7 +6,7 @@
 //   THROSE_SCENARIO_DRAW   1 to draw the screen, which is much slower without a GPU
 //
 // It also writes to the memory of the game: the seed of the random numbers, so that every run is the same,
-// the unlocked stages of the practice mode, and the code that decides hits (step "god").
+// the unlocked stages of the practice mode, and the code that decides hits (steps "god" and "mortal").
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -156,6 +156,13 @@ BOOL CALLBACK CloseOne(HWND window, LPARAM) {
     return TRUE;
 }
 
+// The code that decides hits, and what replaces it while the player cannot be hit.
+struct Patch {
+    uintptr_t at;
+    std::vector<uint8_t> god, original;
+};
+Patch g_patches[] = {{0x432aa4, {0x01}, {}}, {0x431205, {0xeb}, {}}, {0x432ae7, {0x83, 0xc4, 0x0c, 0x90, 0x90}, {}}};
+
 void Write(uintptr_t at, const std::vector<uint8_t>& bytes) {
     void* const p = reinterpret_cast<void*>(at);
     DWORD old;
@@ -168,10 +175,12 @@ void Drive() {
     if (g_at >= g_steps.size()) return;
     const Step& step = g_steps[g_at];
     if (!g_wait++) Say("start", step.text);
-    if (step.name == "god") {
-        Write(0x432aa4, {0x01});
-        Write(0x431205, {0xeb});
-        Write(0x432ae7, {0x83, 0xc4, 0x0c, 0x90, 0x90});
+    if (step.name == "god" || step.name == "mortal") {
+        for (Patch& p : g_patches) {
+            const auto code = reinterpret_cast<const uint8_t*>(p.at);
+            if (p.original.empty()) p.original.assign(code, code + p.god.size());
+            Write(p.at, step.name == "god" ? p.god : p.original);
+        }
         Next();
         return;
     }

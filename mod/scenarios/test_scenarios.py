@@ -57,6 +57,12 @@ class CompareTest(unittest.TestCase):
         rest = ["f 900 1 900", "lives 1", "f 901 1 901", "lives 0"]
         self.assertTrue(compare(log(*PLAY, *rest), log(*PLAY, kind="replay"), "replay"))
 
+    def test_replay_may_lack_only_samples_at_the_end(self):
+        play = [*PLAY[:5], "f 30 1 20", "sample 5 5049660", "f 40 1 30", "sample 5 5049660", "f 41 1 31", "x 1"]
+        self.assertEqual(compare(log(*play), log(*play[:7], kind="replay"), "replay"), [])
+        play[5:5] = ["f 29 1 19", "lives 1"]
+        self.assertTrue(compare(log(*play), log(*play[:7], kind="replay"), "replay"))
+
     def test_not_a_log(self):
         with self.assertRaises(ValueError):
             compare(b"", log(*PLAY))

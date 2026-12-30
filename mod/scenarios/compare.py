@@ -21,6 +21,7 @@ NOT_IN_REPLAY = {"menu", "mode", "flags", "choice", "credit", "credit_end", "end
 HEADER_NOT_REPRODUCIBLE = {"run", "previous", "started"}
 HEADER_IN_REPLAY = {"game", "exe", "mod", "difficulty", "character", "shot", "power", "score_unit", "sample"}
 MAX_REPLAY_TAIL = 180  # The game keeps recording for about 120 frames while the menu after a clear is open.
+SAMPLED = {"f", "sample", "boss_hp", "timer", "keys"}  # All that may be in that tail. A miss must never be ignored.
 MAX_LOST_TAIL = 120  # The recorder writes to the file about once a second.
 MAX_SHOWN = 10
 
@@ -98,6 +99,9 @@ def compare(a, b, mode="same"):
         allowed = {"same": -1, "replay": MAX_REPLAY_TAIL, "killed": MAX_LOST_TAIL}[mode]
         if None in (end_a, end_b) or end_a[0] != end_b[0] or abs(end_a[1] - end_b[1]) > allowed:
             found.append(f"different ends: {len(a)} rows until {end_a} / {len(b)} rows until {end_b}")
+        elif mode == "replay":
+            rest = max(a, b, key=len)[min(len(a), len(b)):]
+            found += [f"only in one record: {at} {' '.join(row)}" for at, row in rest if row[0] not in SAMPLED][:MAX_SHOWN]
     return found
 
 

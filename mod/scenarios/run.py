@@ -34,6 +34,7 @@ SCENARIOS = {
     "gameover": ["start over:title close"],
     "retry": ["start until:1:600 pause:retry until:1:900 pause:title close"],
     "continue": ["start over:continue until:1:600 pause:title close"],
+    "continue-stage2": ["god start until:2:300 mortal over:continue until:2:600 pause:title close"],
     "quit": ["start until:1:900 pause:title close"],
     "close": ["start until:1:900 close"],
     "kill": ["start until:1:900 kill"],
@@ -70,7 +71,9 @@ def play(config, build, steps, out, replay, options):
                "--user", f"{os.getuid()}:{os.getgid()}", "--tmpfs", "/work:exec,mode=1777,size=1500m"]
     for source, target in mounts.items():
         command += ["-v", f"{source}:{target}:ro"]
-    command += ["-v", f"{out}:/out", "-e", f"THROSE_SCENARIO={steps}", "-e", f"THROSE_SCENARIO_SPEED={options.speed}",
+    # The recorder writes to the file once per second of real time, so at a high speed a kill would lose most of the run.
+    speed = min(options.speed, 1) if steps.endswith("kill") else options.speed
+    command += ["-v", f"{out}:/out", "-e", f"THROSE_SCENARIO={steps}", "-e", f"THROSE_SCENARIO_SPEED={speed}",
                 "-e", f"THROSE_SCENARIO_DRAW={int(options.draw)}", "-e", f"LIMIT={options.limit}",
                 "--entrypoint", "bash", config["image"], "/src/inside.sh"]
     with open(out / "run.log", "wb") as log:
