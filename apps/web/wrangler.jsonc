@@ -1,13 +1,53 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "subrose-dev",
+  // This is the staging environment. test/config.test.ts lists every resource that may be used here,
+  // so that nothing of the production environment gets connected by mistake.
+  "name": "subterranean-rose-dev",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
+  // In CI, wrangler takes over existing DNS records of these names without asking.
+  "routes": [
+    { "pattern": "subrose-dev.hakatashi.com", "custom_domain": true },
+    { "pattern": "throse-dev.hakatashi.com", "custom_domain": true }
+  ],
+  // "wrangler dev" rewrites Host and Origin to this. The default is the first route. It must match
+  // BETTER_AUTH_URL in .dev.vars, or logging in fails.
+  "dev": { "host": "localhost:5173" },
+  "observability": { "enabled": true },
   "assets": {
     "directory": "build/client",
-    // Everything else is served as a static file without invoking the Worker.
-    "run_worker_first": ["/api/*", "/v1/*"]
-  }
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash",
+    // The Worker decides what each domain serves. Files with a hash in their names are public anyway.
+    "run_worker_first": ["/*", "!/assets/*"]
+  },
+  "vars": {
+    "APP_HOST": "subrose-dev.hakatashi.com",
+    "MOD_HOST": "throse-dev.hakatashi.com",
+    "BETTER_AUTH_URL": "https://subrose-dev.hakatashi.com"
+  },
+  // Deploying fails if one of these is not registered.
+  "secrets": {
+    "required": [
+      "ALLOWED_EMAILS",
+      "BETTER_AUTH_SECRET",
+      "DISCORD_CLIENT_ID",
+      "DISCORD_CLIENT_SECRET",
+      "GOOGLE_CLIENT_ID",
+      "GOOGLE_CLIENT_SECRET"
+    ]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "subterranean-rose-dev", "database_id": "fc37a3b2-c367-4a83-82cd-32a73d30ae65" }
+  ],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "subterranean-rose-dev" }],
+  "queues": {
+    "producers": [{ "binding": "QUEUE", "queue": "subterranean-rose-dev" }],
+    "consumers": [{ "queue": "subterranean-rose-dev", "max_batch_timeout": 1, "max_retries": 3 }]
+  },
+  "durable_objects": { "bindings": [{ "name": "NOTIFIER", "class_name": "Notifier" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Notifier"] }]
 }

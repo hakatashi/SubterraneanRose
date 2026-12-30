@@ -14,5 +14,5 @@
     "types": ["node", "vite/client", "@cloudflare/workers-types"],
     "rootDirs": [".", "./.react-router/types"]
   },
-  "include": ["app", "worker", "test", "*.config.ts", ".react-router/types"]
+  "include": ["app", "worker", "test", "scripts", "*.config.ts", ".react-router/types"]
 }

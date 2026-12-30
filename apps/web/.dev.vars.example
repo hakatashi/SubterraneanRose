@@ -1,0 +1,10 @@
+# Copy this to .dev.vars. Use the OAuth clients for local development, not those of the staging environment.
+BETTER_AUTH_URL=http://localhost:5173
+# openssl rand -base64 32
+BETTER_AUTH_SECRET=
+# Comma-separated. Nobody can log in if this is empty.
+ALLOWED_EMAILS=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
