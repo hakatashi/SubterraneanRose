@@ -16,7 +16,8 @@ public:
     // With `may_begin` false, frames of a new run are ignored. For the end of the process, where making a file and
     // its random ID could call DLLs that have already been shut down.
     void Add(const Frame& frame, bool may_begin = true);
-    // Hands the rows to Windows, if the last time was long enough ago. What Windows has is not lost if the game crashes.
+    // Hands the rows to Windows, if the last time was long enough ago. What Windows has is not lost if the game
+    // crashes.
     void Flush(bool now = false);
     // Ends the run, if there is one.
     void Finish();
@@ -29,7 +30,7 @@ private:
     const std::wstring folder_;
     const std::string loader_;
 
-    bool active_ = false;     // In a run, even if its file could not be written.
+    bool active_ = false;  // In a run, even if its file could not be written.
     bool replay_ = false;
     void* file_ = nullptr;
     std::unique_ptr<Rows> rows_;

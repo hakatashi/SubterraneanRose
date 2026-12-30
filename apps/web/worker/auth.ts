@@ -14,8 +14,13 @@ const NO_TOKENS = {
 
 /** An empty list allows nobody. */
 export function isAllowed(list: string | undefined, email: string | null | undefined): boolean {
-  if (!email) return false;
-  const allowed = (list ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!email) {
+    return false;
+  }
+  const allowed = (list ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
   return allowed.includes(email.toLowerCase());
 }
 
@@ -26,15 +31,23 @@ export function authOptions(env: Env) {
     secret: env.BETTER_AUTH_SECRET,
     telemetry: { enabled: false },
     socialProviders: {
-      google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: "select_account" },
+      google: {
+        clientId: env.GOOGLE_CLIENT_ID,
+        clientSecret: env.GOOGLE_CLIENT_SECRET,
+        prompt: "select_account",
+      },
       discord: { clientId: env.DISCORD_CLIENT_ID, clientSecret: env.DISCORD_CLIENT_SECRET },
     },
     user: {
       // Runs whenever a provider is used to log in, with what the provider says now. It does not run for
       // existing sessions, so the APIs have to check the list too.
       validateUserInfo: ({ user }) => {
-        if (user.emailVerified !== true) return { error: "email_not_verified" };
-        if (!isAllowed(env.ALLOWED_EMAILS, user.email)) return { error: "not_allowed" };
+        if (user.emailVerified !== true) {
+          return { error: "email_not_verified" };
+        }
+        if (!isAllowed(env.ALLOWED_EMAILS, user.email)) {
+          return { error: "not_allowed" };
+        }
       },
     },
     databaseHooks: {
@@ -47,7 +60,11 @@ export function authOptions(env: Env) {
     // everything, and the standard request lets anyone choose the user.
     disabledPaths: ["/device/code", "/device/token", "/device/approve"],
     plugins: [
-      deviceAuthorization({ verificationUri: `${env.BETTER_AUTH_URL}/device`, expiresIn: "10m", interval: "5s" }),
+      deviceAuthorization({
+        verificationUri: `${env.BETTER_AUTH_URL}/device`,
+        expiresIn: "10m",
+        interval: "5s",
+      }),
       devicePairing(),
     ],
     onAPIError: { errorURL: `${env.BETTER_AUTH_URL}/login` },
@@ -60,6 +77,8 @@ const instances = new WeakMap<Env, ReturnType<typeof create>>();
 
 export function getAuth(env: Env) {
   let auth = instances.get(env);
-  if (!auth) instances.set(env, (auth = create(env)));
+  if (!auth) {
+    instances.set(env, (auth = create(env)));
+  }
   return auth;
 }

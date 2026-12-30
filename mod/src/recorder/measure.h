@@ -26,10 +26,12 @@ struct Stopwatch {
         const int64_t t = end.QuadPart - start.QuadPart;
         g_measuredTicks += t;
         g_measuredFrames++;
-        if (t > g_measuredMax) g_measuredMax = t;
+        if (t > g_measuredMax)
+            g_measuredMax = t;
         LARGE_INTEGER frequency;
         QueryPerformanceFrequency(&frequency);
-        if (t * 1000 > frequency.QuadPart && g_slowCount < 100) g_slow[g_slowCount++] = {tick, t};
+        if (t * 1000 > frequency.QuadPart && g_slowCount < 100)
+            g_slow[g_slowCount++] = {tick, t};
     }
 };
 
@@ -41,19 +43,22 @@ inline FILE* OpenMeasurement(const wchar_t* name) {
 
 inline void KeepFrame(const Frame& f) {
     static FILE* const file = OpenMeasurement(L"frames.bin");
-    if (file) fwrite(&f, sizeof(f), 1, file);
+    if (file)
+        fwrite(&f, sizeof(f), 1, file);
 }
 
 inline void WriteMeasurement() {
     LARGE_INTEGER frequency;
     QueryPerformanceFrequency(&frequency);
     FILE* const file = OpenMeasurement(L"time.txt");
-    if (!file || !g_measuredFrames) return;
+    if (!file || !g_measuredFrames)
+        return;
     const double us = 1e6 / static_cast<double>(frequency.QuadPart);
     fprintf(file, "frames %.0f\naverage %.2f us\nlongest %.2f us\n", static_cast<double>(g_measuredFrames),
             static_cast<double>(g_measuredTicks) * us / static_cast<double>(g_measuredFrames),
             static_cast<double>(g_measuredMax) * us);
     for (int i = 0; i < g_slowCount; i++)
-        fprintf(file, "frame %.0f: %.0f us\n", static_cast<double>(g_slow[i].tick), static_cast<double>(g_slow[i].time) * us);
+        fprintf(file, "frame %.0f: %.0f us\n", static_cast<double>(g_slow[i].tick),
+                static_cast<double>(g_slow[i].time) * us);
     fclose(file);
 }

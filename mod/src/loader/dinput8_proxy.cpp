@@ -6,7 +6,8 @@ FARPROC Real(const char* name) {
     static const HMODULE dll = [] {
         wchar_t path[MAX_PATH + 16];
         const UINT n = GetSystemDirectoryW(path, MAX_PATH);
-        if (!n || n >= MAX_PATH) return HMODULE{};
+        if (!n || n >= MAX_PATH)
+            return HMODULE{};
         lstrcatW(path, L"\\dinput8.dll");
         return LoadLibraryW(path);
     }();

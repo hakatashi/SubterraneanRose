@@ -21,7 +21,8 @@ export interface RunRow {
 /** How the PC of the player identifies a run. */
 type ClientRun = Pick<RunMessage, "userId" | "clientRunId">;
 
-const key = ({ userId, clientRunId }: ClientRun, name: "log.gz" | "detail.json") => `runs/${userId}/${clientRunId}/${name}`;
+const key = ({ userId, clientRunId }: ClientRun, name: "log.gz" | "detail.json") =>
+  `runs/${userId}/${clientRunId}/${name}`;
 
 export interface Upload {
   body: ReadableStream;
@@ -36,9 +37,13 @@ export type Received = { id: string } | { error: "bad_digest" | "different_log" 
 export async function receiveRun(env: Env, run: ClientRun, upload: Upload): Promise<Received> {
   // The log is the original record, so an existing one is never overwritten.
   const stored = (await env.BUCKET.head(key(run, "log.gz"))) ?? (await storeLog(env, run, upload));
-  if ("error" in stored) return stored;
+  if ("error" in stored) {
+    return stored;
+  }
   // A success would make the PC treat its log as delivered, although this one is not stored anywhere.
-  if ((await storedHash(env, run, stored)) !== upload.sha256) return { error: "different_log" };
+  if ((await storedHash(env, run, stored)) !== upload.sha256) {
+    return { error: "different_log" };
+  }
 
   // The ID comes from the stored log, so that a run gets the same one if the database is lost.
   const id = stored.customMetadata?.runId ?? crypto.randomUUID();
@@ -47,9 +52,13 @@ export async function receiveRun(env: Env, run: ClientRun, upload: Upload): Prom
   const row = await env.DB.prepare(
     `insert into "run" ("id", "userId", "clientRunId", "status", "createdAt", "updatedAt") values (?, ?, ?, 'pending', ?, ?)
      on conflict ("userId", "clientRunId") do update set "updatedAt" = excluded."updatedAt" returning "id", "status"`,
-  ).bind(id, run.userId, run.clientRunId, now, now).first<{ id: string; status: RunRow["status"] }>();
+  )
+    .bind(id, run.userId, run.clientRunId, now, now)
+    .first<{ id: string; status: RunRow["status"] }>();
   // A run that is still pending may never have reached the queue.
-  if (row!.status === "pending") await env.QUEUE.send({ runId: row!.id, ...run });
+  if (row!.status === "pending") {
+    await env.QUEUE.send({ runId: row!.id, ...run });
+  }
   return { id: row!.id };
 }
 
@@ -58,17 +67,25 @@ async function storedHash(env: Env, run: ClientRun, { checksums }: R2Object): Pr
   if (!hash) {
     // R2 only knows the hash if it was given when storing. Copying a log back from a backup can lose it.
     const object = await env.BUCKET.get(key(run, "log.gz"));
-    if (!object) throw new Error("The stored log is missing");
+    if (!object) {
+      throw new Error("The stored log is missing");
+    }
     hash = await crypto.subtle.digest("SHA-256", await object.arrayBuffer());
   }
   return Buffer.from(hash).toString("hex");
 }
 
 /** Returns the stored object, which is that of another request if it was faster. */
-async function storeLog(env: Env, run: ClientRun, { body, bytes, sha256 }: Upload): Promise<R2Object | { error: "bad_digest" | "daily_limit" }> {
+async function storeLog(
+  env: Env,
+  run: ClientRun,
+  { body, bytes, sha256 }: Upload,
+): Promise<R2Object | { error: "bad_digest" | "daily_limit" }> {
   const day = new Date().toISOString().slice(0, 10);
   // Counting before storing keeps parallel requests within the limit.
-  if (!(await countUpload(env, run.userId, day, bytes))) return { error: "daily_limit" };
+  if (!(await countUpload(env, run.userId, day, bytes))) {
+    return { error: "daily_limit" };
+  }
   const path = key(run, "log.gz");
   let stored: R2Object | null = null;
   try {
@@ -80,14 +97,22 @@ async function storeLog(env: Env, run: ClientRun, { body, bytes, sha256 }: Uploa
     });
   } catch (error) {
     // The code of R2 for a wrong checksum
-    if (error instanceof Error && error.message.includes("(10037)")) return { error: "bad_digest" };
+    if (error instanceof Error && error.message.includes("(10037)")) {
+      return { error: "bad_digest" };
+    }
     throw error;
   } finally {
-    if (!stored) await uncountUpload(env, run.userId, day, bytes);
+    if (!stored) {
+      await uncountUpload(env, run.userId, day, bytes);
+    }
   }
-  if (stored) return stored;
+  if (stored) {
+    return stored;
+  }
   const other = await env.BUCKET.head(path);
-  if (!other) throw new Error("The log that prevented storing another one is missing");
+  if (!other) {
+    throw new Error("The log that prevented storing another one is missing");
+  }
   return other;
 }
 
@@ -96,13 +121,19 @@ async function countUpload(env: Env, userId: string, day: string, bytes: number)
   const { meta } = await env.DB.prepare(
     `insert into "upload" ("userId", "day", "bytes") values (?, ?, ?)
      on conflict ("userId", "day") do update set "bytes" = "bytes" + excluded."bytes" where "bytes" + excluded."bytes" <= ?`,
-  ).bind(userId, day, bytes, MAX_DAILY_BYTES).run();
+  )
+    .bind(userId, day, bytes, MAX_DAILY_BYTES)
+    .run();
   return meta.changes > 0;
 }
 
 async function uncountUpload(env: Env, userId: string, day: string, bytes: number): Promise<void> {
   try {
-    await env.DB.prepare(`update "upload" set "bytes" = "bytes" - ? where "userId" = ? and "day" = ?`).bind(bytes, userId, day).run();
+    await env.DB.prepare(
+      `update "upload" set "bytes" = "bytes" - ? where "userId" = ? and "day" = ?`,
+    )
+      .bind(bytes, userId, day)
+      .run();
   } catch (error) {
     // The user can send a bit less today. The original error matters more.
     console.error("Could not correct the size of the uploads", error);
@@ -114,40 +145,101 @@ export const secondsUntilNextDay = (now = Date.now()) => Math.ceil((DAY - (now %
 
 /** Only finds runs of this user. */
 export async function findRun(env: Env, userId: string, id: string) {
-  const row = await env.DB.prepare(`select "clientRunId", "status", "error", "summary", "analysisVersion" from "run" where "id" = ? and "userId" = ?`)
-    .bind(id, userId).first<RunRow & { clientRunId: string }>();
-  if (!row) return null;
-  const detail = row.status === "done" ? await env.BUCKET.get(key({ userId, clientRunId: row.clientRunId }, "detail.json")) : null;
-  return { id, ...row, summary: row.summary && JSON.parse(row.summary), detail: detail && (await detail.json()) };
+  const row = await env.DB.prepare(
+    `select "clientRunId", "status", "error", "summary", "analysisVersion" from "run" where "id" = ? and "userId" = ?`,
+  )
+    .bind(id, userId)
+    .first<RunRow & { clientRunId: string }>();
+  if (!row) {
+    return null;
+  }
+  const detail =
+    row.status === "done"
+      ? await env.BUCKET.get(key({ userId, clientRunId: row.clientRunId }, "detail.json"))
+      : null;
+  return {
+    id,
+    ...row,
+    summary: row.summary && JSON.parse(row.summary),
+    detail: detail && (await detail.json()),
+  };
 }
 
 /** Analyzes a stored log. An exception makes the queue try again. */
-export async function processRun(env: Env, module: WebAssembly.Module, run: RunMessage, attempts: number): Promise<void> {
+export async function processRun(
+  env: Env,
+  module: WebAssembly.Module,
+  run: RunMessage,
+  attempts: number,
+): Promise<void> {
   // Running out of CPU time or memory kills the Worker without a chance to record it. So the last attempt
   // records the failure first, and replaces it if it succeeds. The result of an earlier analysis stays.
-  if (attempts > MAX_RETRIES) await finish(env, run, { status: "failed", error: "internal_error", summary: null, analysisVersion: null }, { keepDone: true });
+  if (attempts > MAX_RETRIES) {
+    await finish(
+      env,
+      run,
+      { status: "failed", error: "internal_error", summary: null, analysisVersion: null },
+      { keepDone: true },
+    );
+  }
 
   const stored = await env.BUCKET.get(key(run, "log.gz"));
-  if (!stored) throw new Error("The log of a queued run is missing");
+  if (!stored) {
+    throw new Error("The log of a queued run is missing");
+  }
   const log = await decompress(stored.body);
-  if (!log) return finish(env, run, { status: "failed", error: "too_large", summary: null, analysisVersion: null });
+  if (!log) {
+    return finish(env, run, {
+      status: "failed",
+      error: "too_large",
+      summary: null,
+      analysisVersion: null,
+    });
+  }
 
   const result = analyze(module, log);
-  console.log({ message: "Analyzed a run", runId: run.runId, bytes: log.length, attempts, status: result.status });
+  console.log({
+    message: "Analyzed a run",
+    runId: run.runId,
+    bytes: log.length,
+    attempts,
+    status: result.status,
+  });
   if (result.status !== "ok") {
     // Trying again would not help. The log stays, so that it can be analyzed after an update.
     const error = result.status === "invalid" ? "invalid_log" : result.status;
-    return finish(env, run, { status: "failed", error, summary: null, analysisVersion: result.version });
+    return finish(env, run, {
+      status: "failed",
+      error,
+      summary: null,
+      analysisVersion: result.version,
+    });
   }
-  await env.BUCKET.put(key(run, "detail.json"), JSON.stringify(result.detail), { httpMetadata: { contentType: "application/json" } });
-  await finish(env, run, { status: "done", error: null, summary: JSON.stringify(result.summary), analysisVersion: result.version });
+  await env.BUCKET.put(key(run, "detail.json"), JSON.stringify(result.detail), {
+    httpMetadata: { contentType: "application/json" },
+  });
+  await finish(env, run, {
+    status: "done",
+    error: null,
+    summary: JSON.stringify(result.summary),
+    analysisVersion: result.version,
+  });
 }
 
-async function finish(env: Env, { userId, runId }: RunMessage, row: RunRow, { keepDone = false } = {}): Promise<void> {
+async function finish(
+  env: Env,
+  { userId, runId }: RunMessage,
+  row: RunRow,
+  { keepDone = false } = {},
+): Promise<void> {
   const { meta } = await env.DB.prepare(
     `update "run" set "status" = ?, "error" = ?, "summary" = ?, "analysisVersion" = ?, "updatedAt" = ? where "id" = ?${keepDone ? ` and "status" <> 'done'` : ""}`,
-  ).bind(row.status, row.error, row.summary, row.analysisVersion, new Date().toISOString(), runId).run();
-  if (!meta.changes) return;
+  )
+    .bind(row.status, row.error, row.summary, row.analysisVersion, new Date().toISOString(), runId)
+    .run();
+  if (!meta.changes) {
+    return;
+  }
   try {
     await env.NOTIFIER.getByName(userId).notifyRun(runId);
   } catch (error) {
@@ -160,9 +252,13 @@ async function finish(env: Env, { userId, runId }: RunMessage, row: RunRow, { ke
 async function decompress(body: ReadableStream): Promise<Uint8Array | null> {
   const chunks: Uint8Array[] = [];
   let length = 0;
-  for await (const chunk of body.pipeThrough(new DecompressionStream("gzip")) as ReadableStream<Uint8Array>) {
+  for await (const chunk of body.pipeThrough(
+    new DecompressionStream("gzip"),
+  ) as ReadableStream<Uint8Array>) {
     length += chunk.length;
-    if (length > MAX_LOG_BYTES) return null;
+    if (length > MAX_LOG_BYTES) {
+      return null;
+    }
     chunks.push(chunk);
   }
   const all = new Uint8Array(length);

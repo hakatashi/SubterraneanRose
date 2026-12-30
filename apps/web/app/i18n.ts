@@ -20,8 +20,12 @@ declare module "i18next" {
 export function pickLocale(preferred: readonly string[]): Locale {
   for (const tag of preferred) {
     const language = tag.toLowerCase().split("-")[0];
-    if (language === "ja" || language === "en") return language;
-    if (language === "zh") return "zh-Hans";
+    if (language === "ja" || language === "en") {
+      return language;
+    }
+    if (language === "zh") {
+      return "zh-Hans";
+    }
   }
   return "en";
 }
@@ -30,7 +34,11 @@ i18next.use(initReactI18next).init({
   // The pages are prerendered in Japanese. The browser switches the language after hydration.
   lng: "ja",
   fallbackLng: "en",
-  resources: { ja: { translation: ja }, en: { translation: en }, "zh-Hans": { translation: zhHans } },
+  resources: {
+    ja: { translation: ja },
+    en: { translation: en },
+    "zh-Hans": { translation: zhHans },
+  },
   keySeparator: false, // Keys such as "site.subtitle" are flat.
   initAsync: false,
   interpolation: { escapeValue: false }, // React escapes the text.

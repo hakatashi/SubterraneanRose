@@ -22,14 +22,16 @@ int g_failed = 0;
 
 void Check(bool ok, const char* what) {
     printf("%s %s\n", ok ? "ok  " : "FAIL", what);
-    if (!ok) g_failed++;
+    if (!ok)
+        g_failed++;
 }
 
 void CheckRows(Rows& rows, const Frame& f, const char* expected, const char* what) {
     std::string out;
     rows.Add(f, out);
     Check(out == expected, what);
-    if (out != expected) printf("---- expected\n%s---- got\n%s", expected, out.c_str());
+    if (out != expected)
+        printf("---- expected\n%s---- got\n%s", expected, out.c_str());
 }
 
 // Goes on by some frames.
@@ -62,15 +64,17 @@ Frame FirstFrame() {
     return f;
 }
 
-#define STATES(main, player, lives) \
+#define STATES(main, player, lives)                                                                                  \
     "ecl\t0\t6bc4608d\necl\t1\t052a4afc\nmain\t" main "\nspell\t0\t0\nplayer\t" player "\nbombing\t0\nlives\t" lives \
     "\nlife_pieces\t0\ncontinues\t0\nmsg\t0\nflags\t0\nmode\t7\nmenu\t0\t0\t0\nkeys\t0\n"
 
 void TestRows() {
     Rows rows;
     Frame f = FirstFrame();
-    CheckRows(rows, f, "f\t600\t1\t1\ncredit\t1\t0\n" STATES("0\t68240\t1.000", "1", "2")
-              "clock\t0\nsample\t0\t5000000\t0\t0\t0\t0.000\t400.000\n", "the first frame has all states");
+    CheckRows(rows, f,
+              "f\t600\t1\t1\ncredit\t1\t0\n" STATES("0\t68240\t1.000", "1",
+                                                    "2") "clock\t0\nsample\t0\t5000000\t0\t0\t0\t0.000\t400.000\n",
+              "the first frame has all states");
     Advance(f);
     CheckRows(rows, f, "", "nothing has changed");
     Advance(f);
@@ -99,7 +103,8 @@ void TestBoss() {
     rows.Add(f, ignored);
     Advance(f);
     f.boss[0].present = true;
-    CheckRows(rows, f, "f\t601\t1\t2\nboss\t0\t-\t-\nboss_timeout\t0\t-\n", "a boss that cannot be read is not an empty slot");
+    CheckRows(rows, f, "f\t601\t1\t2\nboss\t0\t-\t-\nboss_timeout\t0\t-\n",
+              "a boss that cannot be read is not an empty slot");
     Advance(f);
     f.boss[0] = {true, Location{0, 28848}, 5200, 0, true, 2380};
     CheckRows(rows, f, "f\t602\t1\t3\nboss\t0\t0\t28848\nboss_timeout\t0\t0\n", "a boss starts an attack");
@@ -120,7 +125,8 @@ void TestBoss() {
     f.boss[0].timed = false;
     rows.Add(f, ignored);
     Advance(f);
-    CheckRows(rows, f, "f\t606\t1\t20\nsample\t0\t5000000\t0\t0\t0\t0.000\t400.000\nboss_hp\t0\t5100\n", "no time limit");
+    CheckRows(rows, f, "f\t606\t1\t20\nsample\t0\t5000000\t0\t0\t0\t0.000\t400.000\nboss_hp\t0\t5100\n",
+              "no time limit");
     Advance(f);
     f.boss[0] = {};
     CheckRows(rows, f, "f\t607\t1\t21\nboss\t0\t-\n", "the boss is gone");
@@ -160,7 +166,8 @@ void TestTime() {
         f.dropped = false;
         f.tick++;
         f.stage_frame = 1;
-        CheckRows(rows, f, ("f\t704\t1\t1\nrewind\t112\n" + states + "clock\t1648\n" + sample).c_str(), "the stage starts again");
+        CheckRows(rows, f, ("f\t704\t1\t1\nrewind\t112\n" + states + "clock\t1648\n" + sample).c_str(),
+                  "the stage starts again");
         f.playing = false;
         f.stage_frame = 0;
         f.tick++;
@@ -173,12 +180,14 @@ void TestTime() {
         f.stage = 2;
         f.stage_frame = 1;
         f.tick++;
-        CheckRows(rows, f, ("f\t707\t2\t1\n" + states + "clock\t1648\n" + sample).c_str(), "the next stage has all states");
+        CheckRows(rows, f, ("f\t707\t2\t1\n" + states + "clock\t1648\n" + sample).c_str(),
+                  "the next stage has all states");
     }
 }
 
 void TestDropped() {
-    const std::string rest = STATES("0\t68240\t1.000", "1", "2") "clock\t0\nsample\t0\t5000000\t0\t0\t0\t0.000\t400.000\n";
+    const std::string rest =
+        STATES("0\t68240\t1.000", "1", "2") "clock\t0\nsample\t0\t5000000\t0\t0\t0\t0.000\t400.000\n";
     std::string ignored;
     Frame f = FirstFrame();
     f.stage_frame = 500;
@@ -186,7 +195,8 @@ void TestDropped() {
     rows.Add(f, ignored);
     f.dropped = true;
     f.stage_frame = 1;
-    CheckRows(rows, f, ("f\t600\t1\t1\nrewind\t500\ngap\t500\n" + rest).c_str(), "a loss is written even if the stage starts again");
+    CheckRows(rows, f, ("f\t600\t1\t1\nrewind\t500\ngap\t500\n" + rest).c_str(),
+              "a loss is written even if the stage starts again");
     f.playing = false;
     CheckRows(rows, f, "", "frames were dropped, and a stage is loaded");
     f.dropped = false;
@@ -213,28 +223,32 @@ void TestStageClock() {
 }
 
 void Put(std::vector<uint8_t>& to, size_t at, uint32_t value, int size) {
-    if (to.size() < at + size) to.resize(at + size);
+    if (to.size() < at + size)
+        to.resize(at + size);
     memcpy(&to[at], &value, size);
 }
 
 void TestEcl() {
     // Three procedures. The first and the last lead the stage.
     std::vector<uint8_t> b = {'S', 'C', 'P', 'T'};
-    Put(b, 6, 4, 2);    // Size of the list of included files,
-    Put(b, 8, 36, 4);   // and where it is.
+    Put(b, 6, 4, 2);   // Size of the list of included files,
+    Put(b, 8, 36, 4);  // and where it is.
     Put(b, 16, 3, 4);
-    for (const int at : {80, 112, 144}) Put(b, b.size() < 40 ? 40 : b.size(), at, 4);
-    for (const char* const name : {"Main", "Other", "mainB"}) b.insert(b.end(), name, name + strlen(name) + 1);
+    for (const int at : {80, 112, 144})
+        Put(b, b.size() < 40 ? 40 : b.size(), at, 4);
+    for (const char* const name : {"Main", "Other", "mainB"})
+        b.insert(b.end(), name, name + strlen(name) + 1);
     const size_t list = b.size();
     for (const int at : {80, 112, 144}) {
-        Put(b, at + 4, 16, 4);        // Size of the header of the procedure.
-        Put(b, at + 16 + 4, 1, 2);    // One instruction, which ends it,
-        Put(b, at + 16 + 6, 16, 2);   // and its size.
+        Put(b, at + 4, 16, 4);       // Size of the header of the procedure.
+        Put(b, at + 16 + 4, 1, 2);   // One instruction, which ends it,
+        Put(b, at + 16 + 6, 16, 2);  // and its size.
         Put(b, at + 28, 0, 4);
     }
     EclIndex e;
     Check(ReadEcl(b.data(), b.size(), e) && e.count == 2, "read an ECL file");
-    Check(!e.InMain(95) && e.InMain(96) && e.InMain(111) && !e.InMain(130) && e.InMain(160) && !e.InMain(176), "the procedures that lead the stage");
+    Check(!e.InMain(95) && e.InMain(96) && e.InMain(111) && !e.InMain(130) && e.InMain(160) && !e.InMain(176),
+          "the procedures that lead the stage");
     const uint32_t layout = e.layout;
     b[100]++;
     Check(ReadEcl(b.data(), b.size(), e) && e.layout == layout, "the layout does not depend on the instructions");
@@ -242,7 +256,8 @@ void TestEcl() {
     Check(ReadEcl(b.data(), b.size(), e) && e.layout != layout, "but on the list");
     b[45]--;
     bool safe = true;
-    for (size_t size = 0; size < list; size++) safe &= !ReadEcl(std::vector<uint8_t>(b.begin(), b.begin() + size).data(), size, e);
+    for (size_t size = 0; size < list; size++)
+        safe &= !ReadEcl(std::vector<uint8_t>(b.begin(), b.begin() + size).data(), size, e);
     Check(safe, "a list that is cut is refused");
     b[0] = 'X';
     Check(!ReadEcl(b.data(), b.size(), e), "another file is refused");
@@ -265,7 +280,8 @@ void TestRing() {
         ring.Push();
     }
     Check(added == 8 && *ring.Front() == 0, "the ring refuses items when it is full");
-    while (ring.Front()) ring.Pop();
+    while (ring.Front())
+        ring.Pop();
     const HANDLE t = CreateThread(nullptr, 0, FillRing, &ring, 0, nullptr);
     bool ok = true;
     for (int i = 0; i < 100000;)
@@ -283,13 +299,15 @@ std::vector<std::string> TakeFiles(const std::wstring& folder) {
     std::vector<std::string> files;
     WIN32_FIND_DATAW found;
     const HANDLE find = FindFirstFileW((folder + L"\\*.log").c_str(), &found);
-    if (find == INVALID_HANDLE_VALUE) return files;
+    if (find == INVALID_HANDLE_VALUE)
+        return files;
     do {
         const std::wstring path = folder + L"\\" + found.cFileName;
         std::string text;
         if (FILE* const file = _wfopen(path.c_str(), L"rb")) {
             char buf[4096];
-            while (const size_t n = fread(buf, 1, sizeof(buf), file)) text.append(buf, n);
+            while (const size_t n = fread(buf, 1, sizeof(buf), file))
+                text.append(buf, n);
             fclose(file);
         }
         files.push_back(text);
@@ -304,7 +322,8 @@ void TestProcessExit() {
     wchar_t temp[MAX_PATH];
     GetTempPathW(MAX_PATH, temp);
     const std::wstring folder = temp + (L"throse_rows_test_" + std::to_wstring(GetCurrentProcessId()));
-    if (!CreateDirectoryW(folder.c_str(), nullptr)) return Check(false, "make a folder");
+    if (!CreateDirectoryW(folder.c_str(), nullptr))
+        return Check(false, "make a folder");
     static const uint8_t code = 0;
     Game game{};
     game.id = "th11";
@@ -338,7 +357,8 @@ void TestProcessExit() {
 
 int Print(const wchar_t* path) {
     FILE* const file = _wfopen(path, L"rb");
-    if (!file) return 1;
+    if (!file)
+        return 1;
     _setmode(_fileno(stdout), _O_BINARY);
     Rows rows;
     Frame f;
@@ -354,7 +374,8 @@ int Print(const wchar_t* path) {
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc == 2) return Print(argv[1]);
+    if (argc == 2)
+        return Print(argv[1]);
     TestRows();
     TestBoss();
     TestTime();

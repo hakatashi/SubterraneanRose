@@ -17,11 +17,25 @@ const STAGING = {
     MOD_HOST: "throse-dev.hakatashi.com",
     BETTER_AUTH_URL: "https://subrose-dev.hakatashi.com",
   },
-  d1_databases: [{ binding: "DB", database_name: "subterranean-rose-dev", database_id: "fc37a3b2-c367-4a83-82cd-32a73d30ae65" }],
+  d1_databases: [
+    {
+      binding: "DB",
+      database_name: "subterranean-rose-dev",
+      database_id: "fc37a3b2-c367-4a83-82cd-32a73d30ae65",
+    },
+  ],
   r2_buckets: [{ binding: "BUCKET", bucket_name: "subterranean-rose-dev" }],
   queues: {
     producers: [{ binding: "QUEUE", queue: "subterranean-rose-dev" }],
-    consumers: [{ queue: "subterranean-rose-dev", max_batch_size: 1, max_batch_timeout: 1, max_retries: MAX_RETRIES, retry_delay: 10 }],
+    consumers: [
+      {
+        queue: "subterranean-rose-dev",
+        max_batch_size: 1,
+        max_batch_timeout: 1,
+        max_retries: MAX_RETRIES,
+        retry_delay: 10,
+      },
+    ],
   },
   // Workers of the same account share the counts of a namespace.
   ratelimits: [
@@ -36,10 +50,20 @@ const STAGING = {
   observability: { enabled: true },
 };
 // These cannot connect the Worker to another resource.
-const HARMLESS = ["$schema", "main", "compatibility_date", "compatibility_flags", "dev", "assets", "secrets"];
+const HARMLESS = [
+  "$schema",
+  "main",
+  "compatibility_date",
+  "compatibility_flags",
+  "dev",
+  "assets",
+  "secrets",
+];
 
 test("the staging environment uses only its own resources", () => {
   const { rawConfig } = experimental_readRawConfig({ config: "wrangler.jsonc" });
-  const rest = Object.fromEntries(Object.entries(rawConfig).filter(([key]) => !HARMLESS.includes(key)));
+  const rest = Object.fromEntries(
+    Object.entries(rawConfig).filter(([key]) => !HARMLESS.includes(key)),
+  );
   expect(rest).toEqual(STAGING);
 });

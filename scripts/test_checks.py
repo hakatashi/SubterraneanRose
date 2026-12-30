@@ -16,7 +16,7 @@ class ScanTest(unittest.TestCase):
         return " ".join(check_public.scan_file(path, data, RULES))
 
     def test_clean(self):
-        self.assertEqual(self.names("a.md", "%APPDATA%\\throse /home/runner/work 1.2.3.4".encode()), "")
+        self.assertEqual(self.names("a.md", b"%APPDATA%\\throse /home/runner/work 1.2.3.4"), "")
 
     def test_found(self):
         self.assertIn("secret term", self.names("a.md", b"x\nSecretWord"))
@@ -52,7 +52,14 @@ class HistoryTest(unittest.TestCase):
             env = {k: v for k, v in env.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
 
             def run(*a):
-                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *a], cwd=d, env=env, check=True, stdout=subprocess.DEVNULL)
+                subprocess.run(
+                    ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *a],
+                    cwd=d,
+                    env=env,
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                )
+
             run("init", "-q")
             with open(os.path.join(d, "日本語.txt"), "w") as f:
                 f.write("secretword")

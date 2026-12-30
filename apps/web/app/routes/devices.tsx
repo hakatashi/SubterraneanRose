@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { authClient, SignIn } from "../sign-in.tsx";
 
-interface DeviceRow { id: string; name: string; createdAt: string; lastUsedAt: string | null }
+interface DeviceRow {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
 
 export default function Devices() {
   const { t } = useTranslation();
@@ -10,7 +15,11 @@ export default function Devices() {
   return (
     <main>
       <h1>{t("devices.title")}</h1>
-      {session ? <DeviceList key={session.user.id} /> : !isPending && <SignIn returnTo="/devices" />}
+      {session ? (
+        <DeviceList key={session.user.id} />
+      ) : (
+        !isPending && <SignIn returnTo="/devices" />
+      )}
     </main>
   );
 }
@@ -23,7 +32,9 @@ function DeviceList() {
 
   const load = useCallback(async () => {
     const res = await fetch("/api/devices");
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
     setDevices(((await res.json()) as { devices: DeviceRow[] }).devices);
   }, []);
   const attempt = useCallback(async (action: () => Promise<void>) => {
@@ -38,11 +49,15 @@ function DeviceList() {
   useEffect(() => void attempt(load), [attempt, load]);
 
   const revoke = (device: DeviceRow) => {
-    if (!window.confirm(t("devices.confirm", { name: device.name }))) return;
+    if (!window.confirm(t("devices.confirm", { name: device.name }))) {
+      return;
+    }
     void attempt(async () => {
       const res = await fetch(`/api/devices/${device.id}`, { method: "DELETE" });
       // Already revoked, for example in another tab.
-      if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok && res.status !== 404) {
+        throw new Error(`HTTP ${res.status}`);
+      }
       await load();
     });
   };
@@ -55,10 +70,13 @@ function DeviceList() {
       <ul>
         {devices?.map((device) => (
           <li key={device.id}>
-            <strong>{device.name}</strong>{" "}
-            {t("devices.added", { date: date(device.createdAt) })}{" "}
-            {device.lastUsedAt ? t("devices.lastUsed", { date: date(device.lastUsedAt) }) : t("devices.neverUsed")}{" "}
-            <button type="button" onClick={() => revoke(device)}>{t("devices.revoke")}</button>
+            <strong>{device.name}</strong> {t("devices.added", { date: date(device.createdAt) })}{" "}
+            {device.lastUsedAt
+              ? t("devices.lastUsed", { date: date(device.lastUsedAt) })
+              : t("devices.neverUsed")}{" "}
+            <button type="button" onClick={() => revoke(device)}>
+              {t("devices.revoke")}
+            </button>
           </li>
         ))}
       </ul>

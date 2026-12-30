@@ -9,11 +9,18 @@ class Ring {
 
 public:
     // The place for the next item, or nullptr if the ring is full. Call Push after filling it in.
-    T* Next() { return in_.load(std::memory_order_relaxed) - out_.load(std::memory_order_acquire) == kSize ? nullptr : &items_[in_ % kSize]; }
+    T* Next() {
+        return in_.load(std::memory_order_relaxed) - out_.load(std::memory_order_acquire) == kSize
+                   ? nullptr
+                   : &items_[in_ % kSize];
+    }
     void Push() { in_.store(in_.load(std::memory_order_relaxed) + 1, std::memory_order_release); }
 
     // The oldest item, or nullptr if there is none. Call Pop after using it.
-    const T* Front() const { return out_.load(std::memory_order_relaxed) == in_.load(std::memory_order_acquire) ? nullptr : &items_[out_ % kSize]; }
+    const T* Front() const {
+        return out_.load(std::memory_order_relaxed) == in_.load(std::memory_order_acquire) ? nullptr
+                                                                                           : &items_[out_ % kSize];
+    }
     void Pop() { out_.store(out_.load(std::memory_order_relaxed) + 1, std::memory_order_release); }
 
 private:

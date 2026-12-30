@@ -13,8 +13,12 @@ export default function Login() {
       {session ? (
         <>
           <p>{t("login.signedIn", { email: session.user.email })}</p>
-          <button type="button" onClick={() => void authClient.signOut()}>{t("login.signOut")}</button>
-          <p><Link to="/devices">{t("devices.title")}</Link></p>
+          <button type="button" onClick={() => void authClient.signOut()}>
+            {t("login.signOut")}
+          </button>
+          <p>
+            <Link to="/devices">{t("devices.title")}</Link>
+          </p>
           <Diagnostics />
         </>
       ) : (
@@ -33,12 +37,16 @@ function Diagnostics() {
     setState("running");
     try {
       const started = await fetch("/api/diagnostics", { method: "POST" });
-      if (!started.ok) throw new Error(`HTTP ${started.status}`);
+      if (!started.ok) {
+        throw new Error(`HTTP ${started.status}`);
+      }
       const { id } = (await started.json()) as { id: string };
       for (let i = 0; i < 15; i++) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
         const res = await fetch("/api/diagnostics");
-        if (res.ok && ((await res.json()) as { id: string | null }).id === id) return setState("ok");
+        if (res.ok && ((await res.json()) as { id: string | null }).id === id) {
+          return setState("ok");
+        }
       }
       throw new Error("Timed out");
     } catch (e) {
@@ -49,7 +57,9 @@ function Diagnostics() {
 
   return (
     <section>
-      <button type="button" disabled={state === "running"} onClick={() => void run()}>{t("diagnostics.run")}</button>
+      <button type="button" disabled={state === "running"} onClick={() => void run()}>
+        {t("diagnostics.run")}
+      </button>
       {state !== "idle" && <p role="status">{t(`diagnostics.${state}`)}</p>}
     </section>
   );

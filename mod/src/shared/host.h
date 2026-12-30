@@ -10,10 +10,10 @@ constexpr uint32_t kThroseInterface = 1;
 enum ThroseRoute : uint32_t { kThroseProxy = 1, kThroseThcrap = 2 };
 
 struct ThroseHost {
-    uint32_t size;          // Size of this struct in the loader. New fields are only added at the end.
-    uint32_t version;       // kThroseInterface of the loader.
-    uint32_t route;         // ThroseRoute.
-    const wchar_t* folder;  // Folder of the recorder, without a trailing backslash. Copy it to keep it.
+    uint32_t size;             // Size of this struct in the loader. New fields are only added at the end.
+    uint32_t version;          // kThroseInterface of the loader.
+    uint32_t route;            // ThroseRoute.
+    const wchar_t* folder;     // Folder of the recorder, without a trailing backslash. Copy it to keep it.
     void(__cdecl* healthy)();  // Call once the game is running normally. May be called from any thread.
     const char* loader;        // Version of the loader. Only for the header of the logs. Copy it to keep it.
 };

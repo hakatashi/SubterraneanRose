@@ -12,6 +12,7 @@ With --replay, menus and the way the run ended are left out too, and also the la
 takes the end of the input for a bomb (docs/design.md, section 11). The PIV may differ by less than 1000,
 which a replay cuts off at the start of a stage.
 """
+
 import argparse
 import json
 import sys
@@ -54,7 +55,7 @@ def close_enough(a, b, sample):
     i = sample.index("piv") + 1
     if i >= len(a) or "-" in (a[i], b[i]):
         return False
-    return a[:i] + a[i + 1:] == b[:i] + b[i + 1:] and 0 <= float(a[i]) - float(b[i]) < 1000
+    return a[:i] + a[i + 1 :] == b[:i] + b[i + 1 :] and 0 <= float(a[i]) - float(b[i]) < 1000
 
 
 def compare(a, b, mode="same"):
@@ -62,8 +63,11 @@ def compare(a, b, mode="same"):
     (header_a, a), (header_b, b) = read(a), read(b)
     keys = header_a.keys() | header_b.keys()
     keys = keys & HEADER_IN_REPLAY if mode == "replay" else keys - HEADER_NOT_REPRODUCIBLE
-    found = [f"header: {k}: {header_a.get(k)!r} / {header_b.get(k)!r}" for k in sorted(keys)
-             if header_a.get(k) != header_b.get(k)]
+    found = [
+        f"header: {k}: {header_a.get(k)!r} / {header_b.get(k)!r}"
+        for k in sorted(keys)
+        if header_a.get(k) != header_b.get(k)
+    ]
     skip = NOT_REPRODUCIBLE | (NOT_IN_REPLAY if mode == "replay" else set())
 
     def select(rows):
@@ -100,8 +104,10 @@ def compare(a, b, mode="same"):
         if None in (end_a, end_b) or end_a[0] != end_b[0] or abs(end_a[1] - end_b[1]) > allowed:
             found.append(f"different ends: {len(a)} rows until {end_a} / {len(b)} rows until {end_b}")
         elif mode == "replay":
-            rest = max(a, b, key=len)[min(len(a), len(b)):]
-            found += [f"only in one record: {at} {' '.join(row)}" for at, row in rest if row[0] not in SAMPLED][:MAX_SHOWN]
+            rest = max(a, b, key=len)[min(len(a), len(b)) :]
+            found += [f"only in one record: {at} {' '.join(row)}" for at, row in rest if row[0] not in SAMPLED][
+                :MAX_SHOWN
+            ]
     return found
 
 

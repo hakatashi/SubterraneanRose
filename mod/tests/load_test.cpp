@@ -11,14 +11,17 @@ int g_failed = 0;
 
 void Check(bool ok, const char* what) {
     printf("%s %s\n", ok ? "ok  " : "FAIL", what);
-    if (!ok) g_failed++;
+    if (!ok)
+        g_failed++;
 }
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc != 2) return 2;
+    if (argc != 2)
+        return 2;
     wchar_t dir[MAX_PATH];
-    if (!GetFullPathNameW(argv[1], MAX_PATH, dir, nullptr)) return 2;
+    if (!GetFullPathNameW(argv[1], MAX_PATH, dir, nullptr))
+        return 2;
     const std::wstring base = std::wstring(dir) + L"\\";
 
     // The full path makes sure that the proxy is loaded, not the DLL of Windows.
@@ -32,11 +35,13 @@ int wmain(int argc, wchar_t** argv) {
     const auto create = proxy ? reinterpret_cast<Create>(GetProcAddress(proxy, "DirectInput8Create")) : nullptr;
     Check(create != nullptr, "find DirectInput8Create");
     if (create) {
-        const GUID iid = {0xbf798030, 0x483a, 0x4da2, {0xaa, 0x99, 0x5d, 0x64, 0xed, 0x36, 0x97, 0x00}};  // IDirectInput8A
+        const GUID iid = {
+            0xbf798030, 0x483a, 0x4da2, {0xaa, 0x99, 0x5d, 0x64, 0xed, 0x36, 0x97, 0x00}};  // IDirectInput8A
         IUnknown* input = nullptr;
         const HRESULT hr = create(GetModuleHandleA(nullptr), 0x0800, &iid, reinterpret_cast<void**>(&input), nullptr);
         Check(SUCCEEDED(hr) && input, "forward DirectInput8Create to Windows");
-        if (input) input->Release();
+        if (input)
+            input->Release();
     }
 
     const HMODULE plugin = LoadLibraryW((base + L"throse_thcrap.dll").c_str());

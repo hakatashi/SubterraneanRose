@@ -10,6 +10,7 @@ published too. The list of forbidden words cannot be published itself, so it is 
 environment variable PRIVATE_PATTERNS (its content) or git config subrose.privatePatterns (a path).
 A missing list is an error. Matched text is never printed, so that it does not end up in CI logs.
 """
+
 import os
 import re
 import subprocess
@@ -19,9 +20,16 @@ MAX_BYTES = 2 * 1024 * 1024
 GAME_EXT = {".dat", ".ecl", ".anm", ".std", ".msg", ".sht", ".bgm", ".exe", ".dll"}
 GAME_MAGIC = {b"SCPT": "ECL", b"THA1": "game archive", b"MZ": "Windows executable"}
 PUBLIC_RULES = [
-    ("private IP address",
-     re.compile(r"(?<![\d.])(?:10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|192\.168(?:\.\d{1,3}){2})(?![\d.])")),
-    ("path in a user folder", re.compile(r"/home/(?!runner\b)[a-z][\w-]*/|[A-Z]:\\+Users\\+(?!runneradmin\b)\w+", re.I)),
+    (
+        "private IP address",
+        re.compile(
+            r"(?<![\d.])(?:10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|192\.168(?:\.\d{1,3}){2})(?![\d.])"
+        ),
+    ),
+    (
+        "path in a user folder",
+        re.compile(r"/home/(?!runner\b)[a-z][\w-]*/|[A-Z]:\\+Users\\+(?!runneradmin\b)\w+", re.IGNORECASE),
+    ),
 ]
 ZERO = re.compile(r"^0+$")
 
@@ -38,7 +46,7 @@ def parse_patterns(text):
         name, sep, pattern = line.partition("\t")
         if not sep or not pattern:
             raise SystemExit("Malformed line in the list of forbidden words")
-        rules.append((name, re.compile(pattern, re.I)))
+        rules.append((name, re.compile(pattern, re.IGNORECASE)))
     if not rules:
         raise SystemExit("The list of forbidden words is empty")
     return rules
@@ -47,7 +55,9 @@ def parse_patterns(text):
 def load_patterns():
     text = os.environ.get("PRIVATE_PATTERNS")
     if not text:
-        found = subprocess.run(["git", "config", "--type=path", "subrose.privatePatterns"], stdout=subprocess.PIPE, text=True)
+        found = subprocess.run(
+            ["git", "config", "--type=path", "subrose.privatePatterns"], stdout=subprocess.PIPE, text=True
+        )
         if found.returncode:
             raise SystemExit("No list of forbidden words. Run scripts/setup-hooks.sh")
         with open(found.stdout.strip(), encoding="utf-8") as f:
@@ -56,8 +66,9 @@ def load_patterns():
 
 
 def scan_text(where, text, rules):
-    return [f"{where}:{n}: {name}" for n, line in enumerate(text.splitlines(), 1)
-            for name, rx in rules if rx.search(line)]
+    return [
+        f"{where}:{n}: {name}" for n, line in enumerate(text.splitlines(), 1) for name, rx in rules if rx.search(line)
+    ]
 
 
 def scan_file(path, data, rules):
@@ -73,10 +84,23 @@ def scan_file(path, data, rules):
 def scan_commits(revs, rules):
     found = []
     for commit in git("rev-list", *revs).decode().split():
-        found += scan_text(f"message of commit {commit[:10]}", git("log", "-1", "--format=%B", commit).decode("utf-8", "replace"), rules)
-    objects = [line.partition(" ") for line in git("-c", "core.quotePath=false", "rev-list", "--objects", *revs).decode("utf-8", "replace").splitlines()]
+        found += scan_text(
+            f"message of commit {commit[:10]}",
+            git("log", "-1", "--format=%B", commit).decode("utf-8", "replace"),
+            rules,
+        )
+    objects = [
+        line.partition(" ")
+        for line in git("-c", "core.quotePath=false", "rev-list", "--objects", *revs)
+        .decode("utf-8", "replace")
+        .splitlines()
+    ]
     named = [(sha, path) for sha, _, path in objects if path]
-    kinds = git("cat-file", "--batch-check=%(objecttype)", data="".join(f"{s}\n" for s, _ in named).encode()).decode().split()
+    kinds = (
+        git("cat-file", "--batch-check=%(objecttype)", data="".join(f"{s}\n" for s, _ in named).encode())
+        .decode()
+        .split()
+    )
     for (sha, path), kind in zip(named, kinds):
         if kind == "blob":
             found += scan_file(path, git("cat-file", "blob", sha), rules)

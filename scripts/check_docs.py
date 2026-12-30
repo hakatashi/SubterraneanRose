@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check the documents: the size of AGENTS.md, and broken links and section references in Markdown."""
+
 import os
 import re
 import subprocess
@@ -9,11 +10,11 @@ MAX_LINES, MAX_BYTES = 100, 8 * 1024
 
 
 def body(text):
-    return re.sub(r"^```.*?^```", "", text, flags=re.S | re.M)
+    return re.sub(r"^```.*?^```", "", text, flags=re.DOTALL | re.MULTILINE)
 
 
 def headings(text):
-    return re.findall(r"^#+ (.+)$", body(text), re.M)
+    return re.findall(r"^#+ (.+)$", body(text), re.MULTILINE)
 
 
 def anchors(text):
@@ -39,7 +40,10 @@ def check(path, text, read):
     # "§6.1" always refers to a section of the design document.
     design = read("docs/design.md")
     numbers = {m.group(1) for h in headings(design or "") if (m := re.match(r"(\d+(?:\.\d+)?)\.? ", h))}
-    found += [f"{path}: no such section in the design document: §{n}" for n in sorted(set(re.findall(r"§(\d+(?:\.\d+)?)", text)) - numbers)]
+    found += [
+        f"{path}: no such section in the design document: §{n}"
+        for n in sorted(set(re.findall(r"§(\d+(?:\.\d+)?)", text)) - numbers)
+    ]
     return found
 
 
@@ -53,8 +57,14 @@ def read_file(path):
 
 
 def main():
-    os.chdir(subprocess.run(["git", "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, text=True, check=True).stdout.strip())
-    files = subprocess.run(["git", "ls-files", "-z", "*.md"], stdout=subprocess.PIPE, text=True, check=True).stdout.split("\0")
+    os.chdir(
+        subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, text=True, check=True
+        ).stdout.strip()
+    )
+    files = subprocess.run(
+        ["git", "ls-files", "-z", "*.md"], stdout=subprocess.PIPE, text=True, check=True
+    ).stdout.split("\0")
     found = [f for p in files if p and os.path.exists(p) for f in check(p, read_file(p), read_file)]
     print("\n".join(found) or "No problems found in the documents")
     return 1 if found else 0

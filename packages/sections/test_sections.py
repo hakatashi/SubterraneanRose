@@ -1,4 +1,5 @@
 """Check that the section tables are consistent. Run by `pnpm --filter @subrose/sections test`."""
+
 import json
 import re
 import unittest
@@ -8,8 +9,10 @@ FOLDER = Path(__file__).resolve().parent
 ID = re.compile(r"th\d+-(\d|ex)-((chapter|midboss|boss)-\d+(-[a-z]+(-[a-z])?)?|intro|clear)")
 MARKS = {"script", "called", "section", "idle"}
 # Everything allowed in the tables. Names used inside the game must not get in under a new key.
-STRINGS = re.compile(rf"{ID.pattern}|th\d+|chapter|midboss|boss|intro|clear|[ENHLX]|\d-\d+|TH\d+_ST\d_[A-Z0-9_]+|[0-9a-f]{{8}}"
-                     "|split|merge|add|remove|adjust")
+STRINGS = re.compile(
+    rf"{ID.pattern}|th\d+|chapter|midboss|boss|intro|clear|[ENHLX]|\d-\d+|TH\d+_ST\d_[A-Z0-9_]+|[0-9a-f]{{8}}"
+    "|split|merge|add|remove|adjust"
+)
 
 
 def strings(value):
