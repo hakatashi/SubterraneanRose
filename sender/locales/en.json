@@ -1,3 +1,21 @@
 {
-  "status.not_implemented": "This sender does not send anything yet."
+  "console.close": "Press Enter to close.",
+  "error.no_folder": "Could not open the folder for the records.",
+  "pair.explanation": "This PC is not linked to an account yet. Once linked, your play records (misses, bombs, score, key inputs and so on) are sent automatically, including those already on this PC.",
+  "pair.code": "Code: %{code}",
+  "pair.instruction": "Your browser will open the page below. Check that it shows the same code, and approve. If it does not open, paste the URL into your browser.",
+  "pair.waiting": "Waiting for your approval…",
+  "pair.done": "This PC is now linked.",
+  "pair.denied": "The request was denied. No records will be sent.",
+  "pair.expired": "The code has expired. Please open this program again.",
+  "pair.rate_limited": "Too many attempts in a short time. Please wait a few minutes, and open this program again.",
+  "pair.failed": "Could not link this PC (%{reason}).",
+  "pair.not_saved": "Approved, but it could not be saved on this PC (%{reason}). Please open this program again.",
+  "send.sending": "Sending records…",
+  "send.sent": "Records sent: %{count}",
+  "send.refused": "Records not accepted: %{count}. They remain on this PC.",
+  "send.limit": "The upload limit was reached. The rest stays on this PC, and is sent the next time you start a game.",
+  "send.failed": "Some records could not be sent (%{reason}). They stay on this PC, and are sent the next time you start a game.",
+  "send.not_allowed": "This account cannot send records yet. The records stay on this PC.",
+  "send.revoked": "The link of this PC has been revoked. The records remain on this PC."
 }

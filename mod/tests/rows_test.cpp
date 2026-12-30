@@ -15,6 +15,7 @@
 #include "../src/recorder/ring.h"
 #include "../src/recorder/rows.h"
 #include "../src/recorder/runs.h"
+#include "../src/recorder/sender.h"
 #include "../src/recorder/stage_clock.h"
 #include "../src/recorder/writer.h"
 
@@ -583,9 +584,53 @@ int Print(const wchar_t* path) {
     fclose(file);
     return 0;
 }
+
+// This program again, as the sender: writes what it was given into its current folder.
+int PlaySender(const wchar_t* game) {
+    FILE* const f = _wfopen(L"new.txt", L"wb");
+    if (!f)
+        return 1;
+    fprintf(f, "%ls %d", game, GetConsoleWindow() != nullptr);
+    fclose(f);
+    return !MoveFileW(L"new.txt", L"started.txt");
+}
+
+void TestSender() {
+    wchar_t temp[MAX_PATH], self[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    // With a space, which would split the command line without quotes.
+    const std::wstring folder = std::wstring(temp) + L"throse sender " + std::to_wstring(GetCurrentProcessId());
+    CreateDirectoryW(folder.c_str(), nullptr);
+    const std::wstring exe = folder + L"\\throse-sender.exe", result = folder + L"\\started.txt";
+
+    StartSender(folder);
+    Sleep(200);
+    Check(true, "sender: a missing file does no harm");
+
+    CopyFileW(self, exe.c_str(), FALSE);
+    StartSender(folder);
+    FILE* f = nullptr;
+    for (int i = 0; i < 100 && !(f = _wfopen(result.c_str(), L"rb")); i++)
+        Sleep(100);
+    char got[64] = {};
+    if (f) {
+        fread(got, 1, sizeof(got) - 1, f);
+        fclose(f);
+    }
+    Check(got == std::to_string(GetCurrentProcessId()) + " 0", "sender: gets the process ID, and has no window");
+
+    DeleteFileW(result.c_str());
+    // The process may still be ending.
+    for (int i = 0; i < 50 && !DeleteFileW(exe.c_str()); i++)
+        Sleep(100);
+    RemoveDirectoryW(folder.c_str());
+}
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
+    if (argc == 3 && !wcscmp(argv[1], L"--watch"))
+        return PlaySender(argv[2]);
     if (argc == 2)
         return Print(argv[1]);
     TestRows();
@@ -598,5 +643,6 @@ int wmain(int argc, wchar_t** argv) {
     TestMissAndBomb();
     TestRuns();
     TestWriter();
+    TestSender();
     return g_failed ? 1 : 0;
 }

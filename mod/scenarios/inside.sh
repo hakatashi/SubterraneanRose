@@ -18,6 +18,8 @@ for f in /src/game/*; do
 done
 cp /src/build/dinput8.dll .
 cp /src/build/throse.dll throse/
+# Optional. Without a token it sends nothing, but the game has to start and end with it as well.
+if [ -f /src/build/throse-sender.exe ]; then cp /src/build/throse-sender.exe throse/; fi
 if [ -d /src/replay ]; then cp /src/replay/* replay/; fi
 set +e
 
