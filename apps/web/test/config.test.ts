@@ -23,6 +23,11 @@ const STAGING = {
     producers: [{ binding: "QUEUE", queue: "subterranean-rose-dev" }],
     consumers: [{ queue: "subterranean-rose-dev", max_batch_size: 1, max_batch_timeout: 1, max_retries: MAX_RETRIES, retry_delay: 10 }],
   },
+  // Workers of the same account share the counts of a namespace.
+  ratelimits: [
+    { name: "DEVICE_CODE_LIMITER", namespace_id: "1601", simple: { limit: 5, period: 60 } },
+    { name: "DEVICE_TOKEN_LIMITER", namespace_id: "1602", simple: { limit: 60, period: 60 } },
+  ],
   durable_objects: { bindings: [{ name: "NOTIFIER", class_name: "Notifier" }] },
   // A migration can take Durable Objects away from another Worker.
   migrations: [{ tag: "v1", new_sqlite_classes: ["Notifier"] }],

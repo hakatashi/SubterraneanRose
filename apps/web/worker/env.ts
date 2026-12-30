@@ -7,6 +7,8 @@ export interface Env {
   BUCKET: R2Bucket;
   QUEUE: Queue<Message>;
   NOTIFIER: DurableObjectNamespace<Notifier>;
+  DEVICE_CODE_LIMITER: RateLimit;
+  DEVICE_TOKEN_LIMITER: RateLimit;
   APP_HOST: string;
   MOD_HOST: string;
   BETTER_AUTH_URL: string;
