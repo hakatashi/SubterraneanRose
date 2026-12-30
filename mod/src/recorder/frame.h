@@ -32,13 +32,24 @@ struct Boss {
     Value time_left;     // In frames.
 };
 
+// The menus that come after the play, and what was chosen in them or in the pause menu.
+enum class Screen { kNone, kGameOver, kClear, kReplayOver };
+enum class Choice { kNone, kContinue, kRetry, kTitle };  // Only once it cannot be taken back.
+
 struct Frame {
     int64_t tick = 0;      // How many times the screen has been updated.
     int64_t clock = 0;     // Real time in milliseconds, from any starting point.
     bool dropped = false;  // Frames before this one were lost, because the writer was too slow.
+    bool missed_end =
+        false;  // In one of the lost frames, the game left the stage for something else than the next one.
 
-    bool playing = false;  // In a stage. If not, only `title` and `mode` are filled in.
+    bool playing = false;  // In a stage. If not, only `mode` and what follows from it are filled in.
     bool title = false;    // The game is at the title, or on the way to it.
+    bool ending = false;   // The same for the ending.
+    bool leaving = false;  // The next screen is not a part of this run.
+    Screen screen = Screen::kNone;
+    Choice choice = Choice::kNone;
+    bool first_stage = false;  // The stage in which a new game with these settings starts.
     bool replay = false, practice = false;
     int32_t stage = 0, stage_frame = 0;
 
@@ -48,7 +59,7 @@ struct Frame {
     std::optional<Location> main;
     std::optional<float> main_time;
     Boss boss[kBossSlots];
-    Value spell, spell_flags, player, bombing, lives, life_pieces, continues, keys, msg, flags, mode;
+    Value spell, spell_flags, player, bombing, bomb_time, lives, life_pieces, continues, keys, msg, flags, mode;
     Value menu, menu_item, menu_clear;
 
     Value score, piv, signal, graze, power;
