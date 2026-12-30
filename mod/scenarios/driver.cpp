@@ -97,12 +97,40 @@ bool Choose(int cursor, int wanted, int forward = VK_DOWN) {
     return true;
 }
 
+enum TitleScreen {
+    kTitle = 1,
+    kDifficultyScreen = 5,
+    kCharacterScreen,
+    kShotScreen,
+    kStageScreen,
+    kReplayScreen = 11,
+    kNameScreen = 14,
+    kSaveScreen
+};
+
+// Through the ending and the screens after it, until the title takes input.
+void DriveToTitle() {
+    const uintptr_t menu = Ptr(kTitleMenu);
+    if (!menu) {
+        Press('Z');
+        return;
+    }
+    if (Get(menu + 0x20) != 2)
+        return;  // Still moving.
+    const int screen = Get(menu + 0x1c);
+    if (screen == kTitle)
+        Next();
+    if (screen == kNameScreen)
+        Press('Z');  // Fills the name, after which the cursor is at the end.
+    if (screen == kSaveScreen)
+        Press('X');
+}
+
 // From the title to the start of a stage. The screens keep their last cursor, so it is always read.
 void DriveTitle(const Step& step) {
     const uintptr_t menu = Ptr(kTitleMenu);
     if (!menu)
         return;
-    enum { kTitle = 1, kDifficultyScreen = 5, kCharacterScreen, kShotScreen, kStageScreen, kReplayScreen = 11 };
     const int screen = Get(menu + 0x1c), phase = Get(menu + 0x20), cursor = Get(menu + 0x24);
     if (screen == kReplayScreen && phase == 4) {  // Which stage of the replay.
         Press('Z');
@@ -276,10 +304,7 @@ void Drive() {
         if (playing)
             DriveBomb(step.Number(0));
     } else if (step.name == "title") {
-        if (Ptr(kTitleMenu))
-            Next();
-        else
-            Press('Z');
+        DriveToTitle();
     } else if (step.name == "ending") {
         if (Get(kNextMode) == 15)
             Next();

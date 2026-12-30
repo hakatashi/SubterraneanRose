@@ -338,6 +338,7 @@ void TestRuns() {
     track({first, late, next, settled, next, settled, next}, true, "credit_end\t1\tunknown\nend\tunknown\n",
           "but only once");
     track({next, twice, first}, true, "credit_end\t1\tunknown\nend\tunknown\n", "an earlier stage is another run");
+    track({first, late, clear, next}, true, "credit_end\t1\tclear\nend\tclear\n", "nothing follows a clear");
     Frame replay = late;
     Menu(replay, Screen::kReplayOver);
     track({first, late, replay}, false, "credit_end\t1\tunknown\nend\tunknown\n", "the end of a replay");
@@ -504,6 +505,17 @@ void TestWriter() {
         writer.Add(at);
         Sleep(20);
     };
+    {
+        Writer writer(game, folder, "{}");
+        writer.Add(first);
+        Sleep(20);
+        Frame replay = f;
+        replay.replay = true;
+        writer.Add(replay);
+        writer.Finish("exit");
+        const std::vector<std::string> files = TakeFiles(folder);
+        Check(files.size() == 2 && HeaderValue(files[1], "kind") == "replay", "a replay is another run");
+    }
     Frame second = first;
     second.stage = 2;
     second.first_stage = false;
