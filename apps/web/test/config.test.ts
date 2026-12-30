@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { experimental_readRawConfig } from "wrangler";
+import { MAX_RETRIES } from "../worker/runs.ts";
 
 // Everything that the staging environment may use. Anything else, such as a resource of the
 // production environment, fails CI. A new setting has to be added here on purpose.
@@ -20,7 +21,7 @@ const STAGING = {
   r2_buckets: [{ binding: "BUCKET", bucket_name: "subterranean-rose-dev" }],
   queues: {
     producers: [{ binding: "QUEUE", queue: "subterranean-rose-dev" }],
-    consumers: [{ queue: "subterranean-rose-dev", max_batch_timeout: 1, max_retries: 3 }],
+    consumers: [{ queue: "subterranean-rose-dev", max_batch_size: 1, max_batch_timeout: 1, max_retries: MAX_RETRIES, retry_delay: 10 }],
   },
   durable_objects: { bindings: [{ name: "NOTIFIER", class_name: "Notifier" }] },
   // A migration can take Durable Objects away from another Worker.

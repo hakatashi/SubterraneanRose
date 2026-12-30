@@ -68,6 +68,8 @@ importers:
 
   mod: {}
 
+  packages/analysis: {}
+
   packages/event-format: {}
 
   packages/sections: {}

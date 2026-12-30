@@ -28,8 +28,8 @@ pnpm build       # ウェブ・送信プログラム・MOD をまとめてビル
 pnpm typecheck   # ウェブの型の検査
 ```
 
-1つだけ実行するには、`pnpm --filter @subrose/web test` のように指定する(ほかは `@subrose/sender`、`@subrose/mod`、`@subrose/sections`、`@subrose/event-format`)。`cargo test` や `make -C mod test` でもよい。
-MOD のビルドには mingw-w64、テストには Wine が要る。
+1つだけ実行するには、`pnpm --filter @subrose/web test` のように指定する(ほかは `@subrose/sender`、`@subrose/mod`、`@subrose/sections`、`@subrose/analysis`、`@subrose/event-format`)。`cargo test` や `make -C mod test` でもよい。
+MOD のビルドには mingw-w64、テストには Wine が要る。ウェブのビルドとテストは、集計の WASM を作るので Rust も要る。
 
 Node.js と pnpm のバージョンは `.tool-versions` にあり、`asdf install` で入る。pnpm を更新するときは、`package.json` の `packageManager` も合わせる。
 Rust のバージョンは `rust-toolchain.toml` にあり、rustup が読む。
@@ -50,6 +50,7 @@ http://localhost:5173/login を開く。Google と Discord に登録する戻り
 
 `main` で CI が通ると、https://subrose-dev.hakatashi.com に自動で反映される。ログインできるのは許可したアカウントだけ。ログイン後の「動作を確認する」で、R2・Queues・Durable Objects がつながっているかを確かめられる。
 
+- 受信から集計・通知までの流れは、[手順](docs/procedures/pipeline-on-staging.md)に従って確かめ、CPU 時間を測る
 - Cloudflare の API トークンは、GitHub の Environment `staging` に置く。権限は Workers Scripts・D1・Queues の編集と、R2 の読み取り
 - Worker の秘密の値は `wrangler secret put <名前>` で登録する。必要な名前は `apps/web/wrangler.jsonc` の `secrets` にある。足りなければデプロイが失敗する
 - Better Auth の設定を変えて表が変わるときは、`node scripts/generate-migration.ts` で移行の SQL を作る
