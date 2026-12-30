@@ -139,7 +139,7 @@ test("pairing creates no session, and the token is only stored as a hash", async
   const tables = db
     .prepare(`select name from sqlite_master where type = 'table'`)
     .all()
-    .map((t) => t.name);
+    .map((t) => String(t.name));
   for (const table of tables) {
     expect(JSON.stringify(db.prepare(`select * from "${table}"`).all())).not.toContain(
       token.slice("throse_".length),

@@ -56,7 +56,7 @@ def load_patterns():
     text = os.environ.get("PRIVATE_PATTERNS")
     if not text:
         found = subprocess.run(
-            ["git", "config", "--type=path", "subrose.privatePatterns"], stdout=subprocess.PIPE, text=True
+            ["git", "config", "--type=path", "subrose.privatePatterns"], check=False, stdout=subprocess.PIPE, text=True
         )
         if found.returncode:
             raise SystemExit("No list of forbidden words. Run scripts/setup-hooks.sh")
@@ -108,7 +108,12 @@ def scan_commits(revs, rules):
 
 
 def gitleaks(revs):
-    return subprocess.run(["gitleaks", "git", "--no-banner", "--redact", "--log-opts", " ".join(revs)]).returncode == 0
+    return (
+        subprocess.run(
+            ["gitleaks", "git", "--no-banner", "--redact", "--log-opts", " ".join(revs)], check=False
+        ).returncode
+        == 0
+    )
 
 
 def push_revs(lines):

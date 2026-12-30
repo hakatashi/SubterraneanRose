@@ -21,7 +21,7 @@ from compare import compare
 
 HERE = Path(__file__).resolve().parent
 sys.path.append(str(HERE.parents[1] / "packages/event-format"))
-from test_event_format import read_log
+from test_event_format import read_log  # The strict reader of the format.
 
 SHA256 = {"th11.exe": "2978b17f6184d100d249d4311348dd30c5c32ec75c014b667a525b797d3d8813"}
 MAX_STARTS = 4

@@ -204,11 +204,11 @@ test("a different log for the same run is refused, and the first one stays", asy
 test("of two different logs that arrive at the same time, one is refused", async () => {
   const logs = [sample("gameover-continue.log"), sample("continued.log")];
   // Neither request sees the log of the other one before storing its own.
-  const { head } = env.BUCKET;
+  const head = env.BUCKET.head.bind(env.BUCKET);
   let early = 2;
   env.BUCKET.head = async (key: string) => (early-- > 0 ? null : head(key));
   const statuses = await Promise.all(logs.map(async (log) => (await send(log)).status));
-  expect([...statuses].sort()).toEqual([202, 409]);
+  expect([...statuses].sort((a, b) => a - b)).toEqual([202, 409]);
   const winner = logs[statuses.indexOf(202)]!;
   expect(objects.get(PATH)).toEqual(new Uint8Array(winner));
   expect(counted()).toBe(winner.length);

@@ -73,6 +73,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The other packages have their own jobs.
       - run: pnpm --filter @subrose/web run typecheck
+      # All languages. Here, because the linter needs the types that the previous step generates.
+      - run: pipx install uv==0.13.15
+      - run: pnpm run format --check
       - run: pnpm --filter @subrose/web run test
       - run: pnpm --filter @subrose/web run build
       - name: Bundle the Worker without deploying it

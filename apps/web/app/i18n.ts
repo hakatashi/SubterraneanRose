@@ -30,7 +30,8 @@ export function pickLocale(preferred: readonly string[]): Locale {
   return "en";
 }
 
-i18next.use(initReactI18next).init({
+// Nothing is loaded, so this has finished when it returns.
+void i18next.use(initReactI18next).init({
   // The pages are prerendered in Japanese. The browser switches the language after hydration.
   lng: "ja",
   fallbackLng: "en",

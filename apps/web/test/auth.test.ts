@@ -215,7 +215,7 @@ test("diagnostics need a session and the origin of the site, and use the user's 
   expect(res.status).toBe(202);
   const { id } = (await res.json()) as { id: string };
   const userId = db.prepare('select id from "user"').get()!.id;
-  expect(put).toHaveBeenCalledWith(`diagnostics/${userId}`, id);
+  expect(put).toHaveBeenCalledWith(`diagnostics/${String(userId)}`, id);
   expect(send).toHaveBeenCalledWith({ userId, id });
 });
 
