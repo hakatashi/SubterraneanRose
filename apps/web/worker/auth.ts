@@ -1,4 +1,6 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { deviceAuthorization } from "better-auth/plugins/device-authorization";
+import { devicePairing } from "./devices.ts";
 import type { Env } from "./env.ts";
 
 /** The provider tokens are only needed during the login, so they never reach the database. */
@@ -41,6 +43,13 @@ export function authOptions(env: Env) {
         update: { before: async (account) => ({ data: { ...account, ...NO_TOKENS } }) },
       },
     },
+    // /v1/device and /api/devices take the place of these. The standard exchange returns a session that can do
+    // everything, and the standard request lets anyone choose the user.
+    disabledPaths: ["/device/code", "/device/token", "/device/approve"],
+    plugins: [
+      deviceAuthorization({ verificationUri: `${env.BETTER_AUTH_URL}/device`, expiresIn: "10m", interval: "5s" }),
+      devicePairing(),
+    ],
     onAPIError: { errorURL: `${env.BETTER_AUTH_URL}/login` },
     advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
   } satisfies BetterAuthOptions;

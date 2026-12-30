@@ -1,10 +1,10 @@
 // Sends logs through the pipeline of the staging environment (docs/procedures/pipeline-on-staging.md).
-// Usage: SESSION_COOKIE='<name>=<value>' node scripts/measure-pipeline.ts [origin] [number of large logs]
+// Usage: SESSION_COOKIE='<name>=<value>' node scripts/measure-pipeline.ts [origin of the pages] [origin for the MOD] [number of large logs]
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { gzipSync } from "node:zlib";
 
-const [origin = "https://subrose-dev.hakatashi.com", count = "20"] = process.argv.slice(2);
+const [origin = "https://subrose-dev.hakatashi.com", modOrigin = "https://throse-dev.hakatashi.com", count = "20"] = process.argv.slice(2);
 const cookie = process.env.SESSION_COOKIE;
 if (!cookie) throw new Error("SESSION_COOKIE is not set");
 const SAMPLES = new URL("../../../packages/event-format/samples/", import.meta.url);
@@ -42,6 +42,38 @@ function largeLog(): string {
   return `${rows.join("\n")}\nend\tclear\n`;
 }
 
+interface Device { id: string; name: string }
+const post = (url: string, body?: object, extra?: Record<string, string>) =>
+  fetch(url, { method: "POST", headers: { "content-type": "application/json", ...extra }, body: JSON.stringify(body ?? {}) });
+
+/** Does what the sender and the approval page do. Returns the token of the new PC. */
+async function pair(name: string): Promise<string> {
+  const code = (await (await post(`${modOrigin}/v1/device/code`)).json()) as { deviceCode: string; userCode: string; verificationUrl: string; interval: number };
+  const redeem = async () => {
+    await new Promise((resolve) => setTimeout(resolve, code.interval * 1000 + 500));
+    return (await (await post(`${modOrigin}/v1/device/token`, { deviceCode: code.deviceCode })).json()) as { token?: string; error?: string };
+  };
+  report(code.verificationUrl === `${origin}/device?user_code=${code.userCode}`, `approval page: ${code.verificationUrl}`);
+  const early = await redeem();
+  report(early.error === "authorization_pending", `before the approval: ${early.error}`);
+  const standard = await post(`${origin}/api/auth/device/token`, {
+    grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: code.deviceCode, client_id: "throse",
+  }, { origin });
+  report(standard.status === 404, `standard exchange: ${standard.status}`);
+  await fetch(`${origin}/api/auth/device?user_code=${code.userCode}`, { headers });
+  const approved = await post(`${origin}/api/devices/approve`, { userCode: code.userCode, name }, headers);
+  if (!approved.ok) throw new Error(`Approving failed: ${approved.status} ${await approved.text()}`);
+  const { token, error } = await redeem();
+  if (!token) throw new Error(`No token: ${error}`);
+  return token;
+}
+
+const deviceName = `measure-pipeline ${crypto.randomUUID().slice(0, 8)}`;
+const token = await pair(deviceName);
+const authorization = `Bearer ${token}`;
+const misused = await fetch(`${origin}/api/devices`, { headers: { authorization, origin } });
+report(misused.status === 401, `the token on the API of the pages: ${misused.status}`);
+
 /** When the notification of each run arrived. It can be earlier than the response that tells the ID. */
 const arrived = new Map<string, number>();
 const describe = (notice: number | null) =>
@@ -62,7 +94,7 @@ socket.addEventListener("message", ({ data }) => {
 /** Sends a log and waits for the notification. Returns the result and the times in milliseconds. */
 async function run(body: Uint8Array, { timeout = 60_000, clientRunId = crypto.randomUUID() as string } = {}) {
   const start = performance.now();
-  const sent = await fetch(`${origin}/api/diagnostics/runs/${clientRunId}`, { method: "PUT", body: body as BodyInit, headers });
+  const sent = await fetch(`${modOrigin}/v1/runs/${clientRunId}`, { method: "PUT", body: body as BodyInit, headers: { authorization } });
   if (!sent.ok) throw new Error(`Sending failed: ${sent.status} ${await sent.text()}`);
   const accepted = performance.now();
   const { id } = (await sent.json()) as { id: string };
@@ -77,8 +109,13 @@ async function run(body: Uint8Array, { timeout = 60_000, clientRunId = crypto.ra
   return { id, result, upload: accepted - start, notice: at === null ? null : at - accepted };
 }
 
-const anonymous = await fetch(`${origin}/api/diagnostics/runs/${crypto.randomUUID()}`, { method: "PUT", body: "x", headers: { origin } });
-report(anonymous.status === 401, `without a login: ${anonymous.status}`);
+/** The status of a request that must not get through. */
+const refused = async (extra: Record<string, string>) =>
+  (await fetch(`${modOrigin}/v1/runs/${crypto.randomUUID()}`, { method: "PUT", body: "x", headers: extra })).status;
+for (const [name, extra] of [["without a token", {}], ["with a session", headers]] as const) {
+  const status = await refused(extra);
+  report(status === 401, `${name}: ${status}`);
+}
 
 // Not gzip, so that every attempt throws an exception. This takes about 30 seconds, so it runs alongside the rest.
 const breaking = run(Buffer.from("not gzip"), { timeout: 180_000 });
@@ -120,6 +157,12 @@ console.log("Waiting for the broken file to use up its attempts");
 const broken = await breaking;
 report(broken.result.status === "failed" && broken.result.error === "internal_error" && (broken.notice ?? 0) > 2 * RETRY_MS,
   `broken file: ${broken.result.status} ${broken.result.error ?? ""} after ${((broken.notice ?? NaN) / 1000).toFixed(0)} s`);
+
+const { devices } = (await (await fetch(`${origin}/api/devices`, { headers })).json()) as { devices: Device[] };
+const device = devices.find((d) => d.name === deviceName);
+const revoked = await fetch(`${origin}/api/devices/${device?.id}`, { method: "DELETE", headers });
+const afterwards = await refused({ authorization });
+report(revoked.ok && afterwards === 401, `after revoking the token: ${afterwards}`);
 
 socket.close();
 process.exitCode = failures ? 1 : 0;

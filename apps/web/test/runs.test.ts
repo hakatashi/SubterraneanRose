@@ -7,7 +7,15 @@ import type { Env, RunMessage } from "../worker/env.ts";
 import { MAX_RETRIES, MAX_UPLOAD_BYTES, processRun } from "../worker/runs.ts";
 import { migratedDatabase, testEnv } from "./support.ts";
 
-// The login itself is tested in auth.test.ts. Here, the cookie is the ID of the user.
+// The login itself is tested in auth.test.ts, and the tokens in devices.test.ts. Here, the cookie or the token is
+// the ID of the user.
+vi.mock("../worker/devices.ts", async (original) => ({
+  ...(await original<typeof import("../worker/devices.ts")>()),
+  authenticateDevice: async (_: Env, authorization?: string) => {
+    const id = authorization?.match(/^Bearer (.+)$/)?.[1];
+    return id ? { userId: id, email: `${id}@example.com` } : null;
+  },
+}));
 vi.mock("../worker/auth.ts", async (original) => ({
   ...(await original<typeof import("../worker/auth.ts")>()),
   getAuth: () => ({
@@ -31,18 +39,6 @@ let objects: Map<string, Uint8Array>;
 let queue: RunMessage[];
 let notices: string[];
 
-/** The part of D1 that the Worker uses. */
-function d1(db: DatabaseSync) {
-  return {
-    prepare: (sql: string) => ({
-      bind: (...values: (string | number | null)[]) => ({
-        first: async () => db.prepare(sql).get(...values) ?? null,
-        run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...values).changes) } }),
-      }),
-    }),
-  } as unknown as D1Database;
-}
-
 beforeEach(() => {
   db = migratedDatabase();
   for (const id of ["allowed", "second"]) {
@@ -52,7 +48,6 @@ beforeEach(() => {
   queue = [];
   notices = [];
   env = testEnv(db, {
-    DB: d1(db),
     BUCKET: {
       async put(key: string, value: ReadableStream | string, options?: R2PutOptions) {
         if (options?.onlyIf && objects.has(key)) return null;
@@ -70,16 +65,15 @@ beforeEach(() => {
   });
 });
 
-const url = (id = ID) => `${ORIGIN}/api/diagnostics/runs/${id}`;
 const send = (body: Uint8Array, { user = "allowed", id = ID, headers = {} }: { user?: string; id?: string; headers?: Record<string, string> } = {}) =>
-  app.request(url(id), {
+  app.request(`https://mod.test/v1/runs/${id}`, {
     method: "PUT", body: body as BodyInit,
-    headers: { cookie: user, origin: ORIGIN, "content-length": String(body.length), ...headers },
+    headers: { authorization: `Bearer ${user}`, "content-length": String(body.length), ...headers },
   }, env);
 /** The ID that the server gave to the run of a user. */
 const idOf = (user: string) => db.prepare(`select "id" from "run" where "userId" = ?`).get(user)?.id as string;
 const read = async (user = "allowed", id = idOf(user)) => {
-  const res = await app.request(url(id), { headers: { cookie: user } }, env);
+  const res = await app.request(`${ORIGIN}/api/diagnostics/runs/${id}`, { headers: { cookie: user } }, env);
   return res.ok ? ((await res.json()) as Record<string, any>) : res.status;
 };
 const work = async (attempts = 1) => {
@@ -182,11 +176,10 @@ test("only an allowed person can send a log, and only within the limits", async 
   const status = async (options: Parameters<typeof send>[1]) => (await send(log, options)).status;
   expect(await status({ user: "" })).toBe(401);
   expect(await status({ user: "stranger" })).toBe(403);
-  expect(await status({ headers: { origin: "https://evil.test" } })).toBe(403);
   expect(await status({ id: "..%2Fx" })).toBe(400);
   expect(await status({ headers: { "content-length": "" } })).toBe(411);
   expect(await status({ headers: { "content-length": String(MAX_UPLOAD_BYTES + 1) } })).toBe(413);
-  expect((await app.request(`https://mod.test/api/diagnostics/runs/${ID}`, { method: "PUT" }, env)).status).toBe(404);
+  expect((await app.request(`${ORIGIN}/v1/runs/${ID}`, { method: "PUT", headers: { authorization: "Bearer allowed" } }, env)).status).toBe(404);
   expect([objects.size, queue.length]).toEqual([0, 0]);
 });
 

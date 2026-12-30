@@ -1,25 +1,11 @@
-import { createAuthClient } from "better-auth/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSearchParams } from "react-router";
-
-const authClient = createAuthClient();
+import { Link } from "react-router";
+import { authClient, SignIn } from "../sign-in.tsx";
 
 export default function Login() {
   const { t } = useTranslation();
-  const { data: session, isPending } = authClient.useSession();
-  const [params] = useSearchParams();
-  const [failed, setFailed] = useState(false);
-  // The page is prerendered without a query, so the error must not appear before hydration.
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => setError(params.get("error")), [params]);
-
-  const signIn = async (provider: "google" | "discord") => {
-    setFailed(false);
-    // On success, this leaves the page.
-    const result = await authClient.signIn.social({ provider, callbackURL: "/login", errorCallbackURL: "/login" });
-    if (result.error) setFailed(true);
-  };
+  const { data: session } = authClient.useSession();
 
   return (
     <main>
@@ -28,17 +14,11 @@ export default function Login() {
         <>
           <p>{t("login.signedIn", { email: session.user.email })}</p>
           <button type="button" onClick={() => void authClient.signOut()}>{t("login.signOut")}</button>
+          <p><Link to="/devices">{t("devices.title")}</Link></p>
           <Diagnostics />
         </>
       ) : (
-        <>
-          <p>{t("login.restricted")}</p>
-          {error === "not_allowed" && <p role="alert">{t("login.notAllowed")}</p>}
-          {error === "email_not_verified" && <p role="alert">{t("login.emailNotVerified")}</p>}
-          {(failed || (error && !["not_allowed", "email_not_verified"].includes(error))) && <p role="alert">{t("login.failed")}</p>}
-          <button type="button" disabled={isPending} onClick={() => void signIn("google")}>{t("login.google")}</button>
-          <button type="button" disabled={isPending} onClick={() => void signIn("discord")}>{t("login.discord")}</button>
-        </>
+        <SignIn returnTo="/login" />
       )}
     </main>
   );

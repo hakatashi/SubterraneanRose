@@ -1,6 +1,8 @@
+import { getIP, isAPIError } from "better-auth/api";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { getAuth, isAllowed } from "./auth.ts";
+import { authenticateDevice, CLIENT_ID, deleteOldCodes, listDevices, MAX_NAME_LENGTH, nameRequest, revokeDevice } from "./devices.ts";
 import type { Env } from "./env.ts";
 import { findRun, MAX_UPLOAD_BYTES, receiveRun } from "./runs.ts";
 
@@ -59,10 +61,72 @@ app.get("/api/diagnostics", requireUser, async (c) => {
   return c.json({ id: await c.env.NOTIFIER.getByName(c.get("userId")).lastDiagnostics() });
 });
 
-// Sends a log through the whole pipeline (docs/procedures/pipeline-on-staging.md). The API for the MOD, with its
-// own tokens, will replace this. Until then, only people who can log in can send anything.
+// Pairing of a PC. The sender shows the code, opens the URL and asks for the token until the user has answered.
+const limitDevices = (name: "DEVICE_CODE_LIMITER" | "DEVICE_TOKEN_LIMITER") =>
+  createMiddleware<AppEnv>(async (c, next) => {
+    // Nobody is logged in here, so the address is all there is. For IPv6, this is the /64 network, because one
+    // connection can use all of its addresses.
+    const { success } = await c.env[name].limit({ key: getIP(c.req.raw, getAuth(c.env).options) ?? "unknown" });
+    if (!success) return c.json({ error: "rate_limited" }, 429);
+    await next();
+    c.header("cache-control", "no-store");
+  });
+/** The codes of RFC 8628, such as authorization_pending. */
+const deviceError = (error: unknown): string => {
+  const code = isAPIError(error) && error.statusCode < 500 && (error.body as { error?: unknown } | undefined)?.error;
+  if (typeof code !== "string") throw error;
+  return code;
+};
+app.post("/v1/device/code", limitDevices("DEVICE_CODE_LIMITER"), async (c) => {
+  await deleteOldCodes(c.env);
+  const code = await getAuth(c.env).api.deviceCode({ body: { client_id: CLIENT_ID } });
+  return c.json({
+    deviceCode: code.device_code,
+    userCode: code.user_code,
+    // The MOD must not contain URLs of pages, because their domain will change.
+    verificationUrl: code.verification_uri_complete,
+    expiresIn: code.expires_in,
+    interval: code.interval,
+  });
+});
+app.post("/v1/device/token", limitDevices("DEVICE_TOKEN_LIMITER"), async (c) => {
+  const body = await c.req.json<{ deviceCode?: unknown } | null>().catch(() => null);
+  if (typeof body?.deviceCode !== "string") return c.json({ error: "invalid_request" }, 400);
+  try {
+    return c.json(await getAuth(c.env).api.redeemForDeviceToken({ body: { deviceCode: body.deviceCode } }));
+  } catch (error) {
+    return c.json({ error: deviceError(error) }, 400);
+  }
+});
+
+app.get("/api/devices", requireUser, async (c) => c.json({ devices: await listDevices(c.env, c.get("userId")) }));
+app.post("/api/devices/approve", requireUser, async (c) => {
+  const body = await c.req.json<{ userCode?: unknown; name?: unknown } | null>().catch(() => null);
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  if (typeof body?.userCode !== "string") return c.json({ error: "invalid_request" }, 400);
+  if (!name || name.length > MAX_NAME_LENGTH) return c.json({ error: "bad_name" }, 400);
+  if (!(await nameRequest(c.env, c.get("userId"), body.userCode, name))) return c.json({ error: "invalid_request" }, 400);
+  try {
+    await getAuth(c.env).api.deviceApprove({ body: { userCode: body.userCode }, headers: c.req.raw.headers });
+  } catch (error) {
+    return c.json({ error: deviceError(error) }, 400);
+  }
+  return c.json({ ok: true });
+});
+app.delete("/api/devices/:id", requireUser, async (c) =>
+  (await revokeDevice(c.env, c.get("userId"), c.req.param("id"))) ? c.json({ ok: true }) : c.notFound());
+
+/** For the API of the MOD. A session does not work here, and the token does not work anywhere else. */
+const requireDevice = createMiddleware<AppEnv>(async (c, next) => {
+  const device = await authenticateDevice(c.env, c.req.header("authorization"));
+  if (!device) return c.json({ error: "unauthorized" }, 401);
+  if (!isAllowed(c.env.ALLOWED_EMAILS, device.email)) return c.json({ error: "not_allowed" }, 403);
+  c.set("userId", device.userId);
+  await next();
+});
+
 const CLIENT_RUN_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-app.put("/api/diagnostics/runs/:clientRunId", requireUser, async (c) => {
+app.put("/v1/runs/:clientRunId", requireDevice, async (c) => {
   const clientRunId = c.req.param("clientRunId");
   if (!CLIENT_RUN_ID.test(clientRunId)) return c.json({ error: "bad_run_id" }, 400);
   const length = Number(c.req.header("content-length"));
@@ -71,6 +135,7 @@ app.put("/api/diagnostics/runs/:clientRunId", requireUser, async (c) => {
   const id = await receiveRun(c.env, { userId: c.get("userId"), clientRunId }, c.req.raw.body);
   return c.json({ id }, 202);
 });
+// Shows what the pipeline made of a log (docs/procedures/pipeline-on-staging.md).
 app.get("/api/diagnostics/runs/:id", requireUser, async (c) => {
   const run = await findRun(c.env, c.get("userId"), c.req.param("id"));
   return run ? c.json(run) : c.notFound();
