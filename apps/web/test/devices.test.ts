@@ -8,6 +8,8 @@ import { migratedDatabase, testEnv } from "./support.ts";
 
 const APP = "https://app.test";
 const MOD = "https://mod.test";
+/** Of "x" */
+const SHA256 = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881";
 const RUN = "/v1/runs/01941f29-7c00-7000-8000-000000000001";
 let db: DatabaseSync;
 let env: Env;
@@ -28,7 +30,13 @@ beforeEach(async () => {
   db = migratedDatabase();
   received = [];
   env = testEnv(db, {
-    BUCKET: { put: async (key: string) => void received.push(key) } as unknown as R2Bucket,
+    BUCKET: {
+      head: async () => null,
+      put: async (key: string, _: unknown, { sha256, customMetadata }: R2PutOptions) => {
+        received.push(key);
+        return { checksums: { sha256: Buffer.from(sha256 as string, "hex") }, customMetadata };
+      },
+    } as unknown as R2Bucket,
     QUEUE: { send: async () => {} } as unknown as Env["QUEUE"],
   });
   alice = await logIn("alice", "allowed@example.com");
@@ -44,7 +52,7 @@ const web = (cookie: string, method: string, path: string, body?: unknown) =>
     method, headers: { cookie, origin: APP, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}),
   }, env);
 const send = async (token: string) =>
-  (await app.request(`${MOD}${RUN}`, { method: "PUT", body: "x", headers: { authorization: `Bearer ${token}`, "content-length": "1" } }, env)).status;
+  (await app.request(`${MOD}${RUN}`, { method: "PUT", body: "x", headers: { authorization: `Bearer ${token}`, "content-length": "1", "x-content-sha256": SHA256 } }, env)).status;
 
 interface Code { deviceCode: string; userCode: string; verificationUrl: string; expiresIn: number; interval: number }
 const request = async () => (await (await mod("/v1/device/code")).json()) as Code;
@@ -122,7 +130,7 @@ test("the token works nowhere else, and a session cannot send runs", async () =>
   }
   // Sending is all that the domain of the MOD accepts with a token.
   expect((await app.request(`${MOD}${RUN}`, { headers: { authorization: `Bearer ${token}` } }, env)).status).toBe(404);
-  const withSession = await app.request(`${MOD}${RUN}`, { method: "PUT", body: "x", headers: { cookie: alice, origin: APP, "content-length": "1" } }, env);
+  const withSession = await app.request(`${MOD}${RUN}`, { method: "PUT", body: "x", headers: { cookie: alice, origin: APP, "content-length": "1", "x-content-sha256": SHA256 } }, env);
   expect(withSession.status).toBe(401);
   const sessionToken = decodeURIComponent(alice.split("=")[1]!);
   for (const wrong of ["", "x", sessionToken, sessionToken.split(".")[0]!, `${token}x`, `throse_${"A".repeat(43)}`]) expect(await send(wrong)).toBe(401);

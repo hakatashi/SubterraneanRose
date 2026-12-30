@@ -5,8 +5,11 @@ import type { Env, RunMessage } from "./env.ts";
 export const MAX_RETRIES = 3;
 /** Of the compressed log. */
 export const MAX_UPLOAD_BYTES = 2_000_000;
+/** Of the compressed files that one user can store per day (UTC). */
+export const MAX_DAILY_BYTES = 50_000_000;
 /** A small file can expand to more than the memory of the Worker. */
 const MAX_LOG_BYTES = 32_000_000;
+const DAY = 24 * 60 * 60 * 1000;
 
 export interface RunRow {
   status: "pending" | "done" | "failed";
@@ -20,19 +23,83 @@ type ClientRun = Pick<RunMessage, "userId" | "clientRunId">;
 
 const key = ({ userId, clientRunId }: ClientRun, name: "log.gz" | "detail.json") => `runs/${userId}/${clientRunId}/${name}`;
 
+export interface Upload {
+  body: ReadableStream;
+  /** Size of the body */
+  bytes: number;
+  /** Of the body, in lowercase hex */
+  sha256: string;
+}
+export type Received = { id: string } | { error: "bad_digest" | "different_log" | "daily_limit" };
+
 /** Stores a compressed log, queues its analysis and returns the ID of the run. If this fails halfway, sending the same run again completes it. */
-export async function receiveRun(env: Env, run: ClientRun, body: ReadableStream): Promise<string> {
+export async function receiveRun(env: Env, run: ClientRun, upload: Upload): Promise<Received> {
   // The log is the original record, so an existing one is never overwritten.
-  await env.BUCKET.put(key(run, "log.gz"), body, { onlyIf: new Headers({ "if-none-match": "*" }) });
+  const stored = (await env.BUCKET.head(key(run, "log.gz"))) ?? (await storeLog(env, run, upload));
+  if ("error" in stored) return stored;
+  // A success would make the PC treat its log as delivered, although this one is not stored anywhere.
+  if (!stored.checksums.sha256 || Buffer.from(stored.checksums.sha256).toString("hex") !== upload.sha256) return { error: "different_log" };
+
+  // The ID comes from the stored log, so that a run gets the same one if the database is lost.
+  const id = stored.customMetadata?.runId ?? crypto.randomUUID();
   const now = new Date().toISOString();
-  // "do nothing" would not return the ID of the existing run.
+  // "do nothing" would not return the existing run.
   const row = await env.DB.prepare(
     `insert into "run" ("id", "userId", "clientRunId", "status", "createdAt", "updatedAt") values (?, ?, ?, 'pending', ?, ?)
-     on conflict ("userId", "clientRunId") do update set "updatedAt" = excluded."updatedAt" returning "id"`,
-  ).bind(crypto.randomUUID(), run.userId, run.clientRunId, now, now).first<{ id: string }>();
-  await env.QUEUE.send({ runId: row!.id, ...run });
-  return row!.id;
+     on conflict ("userId", "clientRunId") do update set "updatedAt" = excluded."updatedAt" returning "id", "status"`,
+  ).bind(id, run.userId, run.clientRunId, now, now).first<{ id: string; status: RunRow["status"] }>();
+  // A run that is still pending may never have reached the queue.
+  if (row!.status === "pending") await env.QUEUE.send({ runId: row!.id, ...run });
+  return { id: row!.id };
 }
+
+/** Returns the stored object, which is that of another request if it was faster. */
+async function storeLog(env: Env, run: ClientRun, { body, bytes, sha256 }: Upload): Promise<R2Object | { error: "bad_digest" | "daily_limit" }> {
+  const day = new Date().toISOString().slice(0, 10);
+  // Counting before storing keeps parallel requests within the limit.
+  if (!(await countUpload(env, run.userId, day, bytes))) return { error: "daily_limit" };
+  const path = key(run, "log.gz");
+  let stored: R2Object | null = null;
+  try {
+    stored = await env.BUCKET.put(path, body, {
+      onlyIf: new Headers({ "if-none-match": "*" }),
+      sha256,
+      // Together with the key, this is enough to register the run again (design.md, section 18.4).
+      customMetadata: { runId: crypto.randomUUID() },
+    });
+  } catch (error) {
+    // The code of R2 for a wrong checksum
+    if (error instanceof Error && error.message.includes("(10037)")) return { error: "bad_digest" };
+    throw error;
+  } finally {
+    if (!stored) await uncountUpload(env, run.userId, day, bytes);
+  }
+  if (stored) return stored;
+  const other = await env.BUCKET.head(path);
+  if (!other) throw new Error("The log that prevented storing another one is missing");
+  return other;
+}
+
+/** Returns false, and counts nothing, if this would exceed the limit of the day. */
+async function countUpload(env: Env, userId: string, day: string, bytes: number): Promise<boolean> {
+  const { meta } = await env.DB.prepare(
+    `insert into "upload" ("userId", "day", "bytes") values (?, ?, ?)
+     on conflict ("userId", "day") do update set "bytes" = "bytes" + excluded."bytes" where "bytes" + excluded."bytes" <= ?`,
+  ).bind(userId, day, bytes, MAX_DAILY_BYTES).run();
+  return meta.changes > 0;
+}
+
+async function uncountUpload(env: Env, userId: string, day: string, bytes: number): Promise<void> {
+  try {
+    await env.DB.prepare(`update "upload" set "bytes" = "bytes" - ? where "userId" = ? and "day" = ?`).bind(bytes, userId, day).run();
+  } catch (error) {
+    // The user can send a bit less today. The original error matters more.
+    console.error("Could not correct the size of the uploads", error);
+  }
+}
+
+/** For Retry-After. */
+export const secondsUntilNextDay = (now = Date.now()) => Math.ceil((DAY - (now % DAY)) / 1000);
 
 /** Only finds runs of this user. */
 export async function findRun(env: Env, userId: string, id: string) {

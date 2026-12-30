@@ -1,5 +1,6 @@
 // Sends logs through the pipeline of the staging environment (docs/procedures/pipeline-on-staging.md).
 // Usage: SESSION_COOKIE='<name>=<value>' node scripts/measure-pipeline.ts [origin of the pages] [origin for the MOD] [number of large logs]
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { gzipSync } from "node:zlib";
@@ -91,10 +92,16 @@ socket.addEventListener("message", ({ data }) => {
   waiting.get(id)?.();
 });
 
+const put = (clientRunId: string, body: Uint8Array, digestOf = body) =>
+  fetch(`${modOrigin}/v1/runs/${clientRunId}`, {
+    method: "PUT", body: body as BodyInit,
+    headers: { authorization, "x-content-sha256": createHash("sha256").update(digestOf).digest("hex") },
+  });
+
 /** Sends a log and waits for the notification. Returns the result and the times in milliseconds. */
 async function run(body: Uint8Array, { timeout = 60_000, clientRunId = crypto.randomUUID() as string } = {}) {
   const start = performance.now();
-  const sent = await fetch(`${modOrigin}/v1/runs/${clientRunId}`, { method: "PUT", body: body as BodyInit, headers: { authorization } });
+  const sent = await put(clientRunId, body);
   if (!sent.ok) throw new Error(`Sending failed: ${sent.status} ${await sent.text()}`);
   const accepted = performance.now();
   const { id } = (await sent.json()) as { id: string };
@@ -129,14 +136,22 @@ for (const [name, { status, ...summary }] of Object.entries(expected)) {
   report(ok && notice !== null && notice < RETRY_MS, `${name}: ${result.status} ${result.error ?? ""}${describe(notice)}`);
 }
 
-// The first log has to survive when the same run is sent again.
+// The first log has to survive, whatever arrives for the same run afterwards.
 const clientRunId = crypto.randomUUID();
 const [first, second] = ["gameover-continue.log", "continued.log"].map((name) => gzipSync(readFileSync(new URL(name, SAMPLES))));
-const before = await run(first!, { clientRunId });
-arrived.delete(before.id);
-const after = await run(second!, { clientRunId });
-report(after.id === before.id && after.notice !== null && after.result.status === "done" && after.result.summary.end === "gameover",
-  "sending the same run again keeps the first log");
+const answer = async (response: Response) => {
+  const { id, error } = (await response.json()) as { id?: string; error?: string };
+  return `${response.status} ${id ?? error}`;
+};
+const damaged = await answer(await put(clientRunId, first!.subarray(0, 100), first));
+report(damaged === "400 bad_digest", `a damaged log: ${damaged}`);
+const { id } = await run(first!, { clientRunId });
+const again = await answer(await put(clientRunId, first!));
+report(again === `202 ${id}`, `the same log again: ${again}`);
+const different = await answer(await put(clientRunId, second!));
+report(different === "409 different_log", `a different log for the same run: ${different}`);
+const kept = (await (await fetch(`${origin}/api/diagnostics/runs/${id}`, { headers })).json()) as Record<string, any>;
+report(kept.status === "done" && kept.summary.end === "gameover", "the first log stays");
 
 const text = largeLog();
 const large = gzipSync(text);

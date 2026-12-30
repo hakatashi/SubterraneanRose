@@ -27,6 +27,7 @@ const STAGING = {
   ratelimits: [
     { name: "DEVICE_CODE_LIMITER", namespace_id: "1601", simple: { limit: 5, period: 60 } },
     { name: "DEVICE_TOKEN_LIMITER", namespace_id: "1602", simple: { limit: 60, period: 60 } },
+    { name: "RUN_LIMITER", namespace_id: "1603", simple: { limit: 120, period: 60 } },
   ],
   durable_objects: { bindings: [{ name: "NOTIFIER", class_name: "Notifier" }] },
   // A migration can take Durable Objects away from another Worker.

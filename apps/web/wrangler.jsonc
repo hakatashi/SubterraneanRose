@@ -54,7 +54,9 @@
   // Per IP address and minute. A PC that waits for the approval asks 12 times per minute.
   "ratelimits": [
     { "name": "DEVICE_CODE_LIMITER", "namespace_id": "1601", "simple": { "limit": 5, "period": 60 } },
-    { "name": "DEVICE_TOKEN_LIMITER", "namespace_id": "1602", "simple": { "limit": 60, "period": 60 } }
+    { "name": "DEVICE_TOKEN_LIMITER", "namespace_id": "1602", "simple": { "limit": 60, "period": 60 } },
+    // Per user instead. This only has to stop floods of small files.
+    { "name": "RUN_LIMITER", "namespace_id": "1603", "simple": { "limit": 120, "period": 60 } }
   ],
   "durable_objects": { "bindings": [{ "name": "NOTIFIER", "class_name": "Notifier" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Notifier"] }]

@@ -4,7 +4,7 @@ import { createMiddleware } from "hono/factory";
 import { getAuth, isAllowed } from "./auth.ts";
 import { authenticateDevice, CLIENT_ID, deleteOldCodes, listDevices, MAX_NAME_LENGTH, nameRequest, revokeDevice } from "./devices.ts";
 import type { Env } from "./env.ts";
-import { findRun, MAX_UPLOAD_BYTES, receiveRun } from "./runs.ts";
+import { findRun, MAX_UPLOAD_BYTES, receiveRun, secondsUntilNextDay } from "./runs.ts";
 
 type AppEnv = { Bindings: Env; Variables: { userId: string } };
 
@@ -126,14 +126,24 @@ const requireDevice = createMiddleware<AppEnv>(async (c, next) => {
 });
 
 const CLIENT_RUN_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+// Distributed MODs depend on these codes. Their meaning for the sender is in section 17.2 of design.md.
+const REFUSALS = { bad_digest: 400, different_log: 409, daily_limit: 429 } as const;
 app.put("/v1/runs/:clientRunId", requireDevice, async (c) => {
+  const userId = c.get("userId");
+  // Only approximate, unlike the daily limit.
+  if (!(await c.env.RUN_LIMITER.limit({ key: userId })).success) return c.json({ error: "rate_limited" }, 429, { "retry-after": "60" });
   const clientRunId = c.req.param("clientRunId");
   if (!CLIENT_RUN_ID.test(clientRunId)) return c.json({ error: "bad_run_id" }, 400);
-  const length = Number(c.req.header("content-length"));
-  if (!length || !c.req.raw.body) return c.json({ error: "length_required" }, 411);
-  if (length > MAX_UPLOAD_BYTES) return c.json({ error: "too_large" }, 413);
-  const id = await receiveRun(c.env, { userId: c.get("userId"), clientRunId }, c.req.raw.body);
-  return c.json({ id }, 202);
+  const sha256 = c.req.header("x-content-sha256");
+  if (!sha256 || !SHA256.test(sha256)) return c.json({ error: "digest_required" }, 400);
+  const bytes = Number(c.req.header("content-length"));
+  if (!bytes || !c.req.raw.body) return c.json({ error: "length_required" }, 411);
+  if (bytes > MAX_UPLOAD_BYTES) return c.json({ error: "too_large" }, 413);
+  const result = await receiveRun(c.env, { userId, clientRunId }, { body: c.req.raw.body, bytes, sha256 });
+  if ("id" in result) return c.json(result, 202);
+  if (result.error === "daily_limit") c.header("retry-after", String(secondsUntilNextDay()));
+  return c.json(result, REFUSALS[result.error]);
 });
 // Shows what the pipeline made of a log (docs/procedures/pipeline-on-staging.md).
 app.get("/api/diagnostics/runs/:id", requireUser, async (c) => {
