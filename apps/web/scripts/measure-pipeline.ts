@@ -35,7 +35,7 @@ function largeLog(): string {
       if (frame === 9000) now.push("miss\tplayer=4>2\tlives=2>1\tpower=40>20\tbombing=0");
       if (frame % 10 === 0) {
         now.push(`sample\t${tick * 97}\t5000000\t0\t${tick >> 5}\t${random(80)}\t${random(368) - 184}.${100 + random(900)}\t${random(448)}.${100 + random(900)}`);
-        if (frame > 7500) now.push(`boss_hp\t0\t${random(20_000)}`, `timer\t${3600 - (frame % 3600)}`);
+        if (frame > 7500) now.push(`boss_hp\t0\t${random(20_000)}`, `timer\t0\t${3600 - (frame % 3600)}`);
       }
       if (now.length) rows.push(`f\t${tick}\t${stage}\t${frame}`, ...now);
     }

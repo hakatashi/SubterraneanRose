@@ -7,6 +7,8 @@
 #include <atomic>
 #include <string>
 
+#include "../shared/version.h"
+
 namespace {
 constexpr int kMaxUnfinishedStarts = 2;
 
@@ -141,7 +143,7 @@ Outcome Try(const std::wstring& folder, const std::wstring& starts) {
         return Outcome::kTryNext;
     }
 
-    const ThroseHost host = {sizeof(host), kThroseInterface, g_route, folder.c_str(), ConfirmStart};
+    const ThroseHost host = {sizeof(host), kThroseInterface, g_route, folder.c_str(), ConfirmStart, THROSE_VERSION};
     const int32_t result = start(&host);
     if (result == kThroseRunning) {
         // The recorder may have called healthy already.

@@ -1,5 +1,6 @@
 # Builds the 32-bit DLLs with mingw-w64.
 #   make        build the DLLs and the tests
+#   make measure  also build a recorder that measures itself
 #   make test   run the tests with Wine
 CXX := i686-w64-mingw32-g++-posix
 CXXFLAGS := -O2 -std=c++20 -Wall -Wextra -Werror -Wno-cast-function-type
@@ -7,7 +8,7 @@ LDFLAGS := -s -static
 B := build
 LOADER := src/loader/loader.cpp
 
-all: $(B)/dinput8.dll $(B)/throse_thcrap.dll $(B)/throse.dll $(B)/fake_recorder.dll $(B)/load_test.exe $(B)/loader_test.exe \
+all: $(B)/dinput8.dll $(B)/throse_thcrap.dll $(B)/throse.dll $(B)/fake_recorder.dll $(B)/load_test.exe $(B)/loader_test.exe $(B)/rows_test.exe \
 	$(B)/scenario/scenario_driver.dll $(B)/scenario/scenario_launch.exe
 
 $(B)/dinput8.dll: $(LOADER) src/loader/dinput8_proxy.cpp src/loader/dinput8.def
@@ -21,7 +22,17 @@ $(B)/%.dll: $(wildcard src/*/*.h) Makefile
 
 $(B)/%.exe: tests/%.cpp $(wildcard src/*/*.h) Makefile
 	@mkdir -p $(B)
-	$(CXX) $(CXXFLAGS) -municode $(LDFLAGS) -o $@ $(filter %.cpp,$^)
+	$(CXX) $(CXXFLAGS) -municode $(LDFLAGS) -o $@ $(filter %.cpp,$^) $(LIBS)
+
+$(B)/rows_test.exe: src/recorder/rows.cpp src/recorder/ecl.cpp src/recorder/writer.cpp
+$(B)/rows_test.exe: LIBS := -lbcrypt
+
+# The recorder with measurements (src/recorder/measure.h). In its own folder, because it must never be distributed.
+# The other files are copied, so that `scenarios/run.py --build build/measure` can use it.
+measure: all
+	@mkdir -p $(B)/measure
+	$(CXX) $(CXXFLAGS) -DTHROSE_MEASURE -shared $(LDFLAGS) -o $(B)/measure/throse.dll $(wildcard src/recorder/*.cpp) -lbcrypt
+	cp -r $(B)/dinput8.dll $(B)/scenario $(B)/measure/
 
 # The automatic play. In its own folder, because it must never be distributed. See scenarios/run.py.
 $(B)/scenario/scenario_driver.dll: scenarios/driver.cpp
@@ -37,8 +48,9 @@ test: export WINEDLLOVERRIDES := dinput8=n,b
 test: all
 	wine $(B)/load_test.exe $(B)
 	wine $(B)/loader_test.exe $(B)
+	wine $(B)/rows_test.exe
 
 clean:
 	rm -rf $(B)
 
-.PHONY: all test clean
+.PHONY: all measure test clean

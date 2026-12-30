@@ -6,7 +6,7 @@
 | --- | --- |
 | `dinput8.dll` | ローダー(中継 DLL)。ゲームのフォルダに置く |
 | `throse_thcrap.dll` | ローダー(thcrap プラグイン)。thcrap の `bin` に置く |
-| `throse.dll` | 記録 DLL の本体。まだ記録はせず、ゲームが正常に動き始めたかだけを見る |
+| `throse.dll` | 記録 DLL の本体。ゲームの値を毎フレーム読み、ランごとにログを書く。ゲームが正常に動き始めたかも見る |
 
 **ローダーは配った後に変えにくい。** 古いローダーと新しい本体の組み合わせが、ずっと残る。この文書の内容を変えるときは、配布済みのローダーで何が起きるかを先に考える。
 
@@ -55,6 +55,7 @@
 | `route` | 1 = 中継 DLL、2 = thcrap プラグイン |
 | `folder` | 本体のあるフォルダ |
 | `healthy` | ゲームが正常に動き始めたら呼ぶ関数。どのスレッドから何度呼んでもよい |
+| `loader` | ローダーの版。ログの見出しにだけ使う |
 
 | 戻り値 | 意味 |
 | --- | --- |
@@ -67,9 +68,27 @@
 - `throse_start` はゲームの起動を待たせることがあるので、すぐに戻る
 - 知らない版のゲームかどうかは、本体が exe の SHA-256 で判定する。対応する版は、ローダーを変えずに増やせる
 
+## 記録
+
+| 段階 | 場所 | 動くスレッド |
+| --- | --- | --- |
+| 読む | [`th11.cpp`](src/recorder/th11.cpp) が、1フレーム分の値を [`Frame`](src/recorder/frame.h) に写す | ゲーム(画面更新の直前) |
+| 渡す | [`ring.h`](src/recorder/ring.h)。4096フレーム分で、メモリの確保もロックもしない | |
+| 行にする | [`rows.cpp`](src/recorder/rows.cpp) が、前のフレームから変わった値を[イベントログの行](../packages/event-format/README.md)にする | 書き込み用 |
+| 書き出す | [`writer.cpp`](src/recorder/writer.cpp) が、約1秒ごとにファイルへ書く | 書き込み用 |
+
+- ログは `%LOCALAPPDATA%\throse\runs\<ランの ID>.log`。**書いている間は、ほかのプログラムが書き込み用に開けない。** 開ければ、書き終わったか、ゲームが異常終了した後である
+- **書き込みが追いつかなくても、ゲームを待たせない。** 入りきらないフレームを捨て、`gap` の行と、すべての状態を書く([決定記録 0005](../docs/decisions/0005-recorder-threads.md))
+- ファイルを作れない、書けない(空き容量が無いなど)ときは、そのランの記録をあきらめる。ゲームには影響しない
+- タイトル画面で放置すると流れるデモは記録しない
+- **ランの区切りは仮のもの**で、プレイの開始からタイトルに戻るまでを1ファイルとし、`end unknown` で閉じる。ミスとボムの行も書かない(Issue #15)
+
+`make -C mod measure` で、自分を測る `throse.dll` が `build/measure/` にできる。**配らない。** `%LOCALAPPDATA%\throse\measure\` に、ゲームのスレッドで使った時間と、読み取った値そのもの(`frames.bin`)を書く。
+`rows_test.exe frames.bin` は、それをゲーム無しで行に直す。`rows.cpp` を変えたとき、前の結果と比べられる。`Frame` を変えると、前の `frames.bin` は読めなくなる。
+
 ## テスト
 
-`make -C mod test` を実行する。`load_test` は配布する DLL を、`loader_test` はテスト用の本体(`fake_recorder.dll`)で上の決まりを確かめる。CI では Windows で動かす。
+`make -C mod test` を実行する。`load_test` は配布する DLL を、`loader_test` はテスト用の本体(`fake_recorder.dll`)で上の決まりを、`rows_test` は記録のうちゲームが要らない部分を確かめる。CI では Windows で動かす。
 
 ゲームを使う確認は2つある。
 
