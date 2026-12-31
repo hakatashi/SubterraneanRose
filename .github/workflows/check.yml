@@ -44,6 +44,9 @@ jobs:
       - name: Test the comparison of records
         run: python3 -m unittest discover -s mod/scenarios
 
+      - name: Test the requests to the runner on the Windows PC
+        run: python3 -m unittest discover -s runner/host
+
       - name: Check for things that must not be published
         env:
           PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
@@ -103,6 +106,14 @@ jobs:
         with:
           name: sender
           path: target/release/throse-sender.exe
+          if-no-files-found: error
+          retention-days: 7
+      # Installed by hand on the PC of the developer (docs/procedures/windows-runner.md).
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runner
+          path: target/release/subrose-runner.exe
           if-no-files-found: error
           retention-days: 7
 

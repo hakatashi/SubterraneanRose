@@ -1,0 +1,28 @@
+[package]
+name = "subrose-runner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Only to choose its implementation: zip uses it, but does not choose one.
+flate2 = "1.1"
+serde_json = "1"
+sha2 = "0.10"
+ureq = { version = "3.5", default-features = false }
+zip = { version = "2.4", default-features = false, features = ["deflate-flate2", "flate2"] }
+
+# As in the sender, TLS and its certificates come from Windows.
+[target.'cfg(windows)'.dependencies]
+ureq = { version = "3.5", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

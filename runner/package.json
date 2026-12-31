@@ -1,0 +1,7 @@
+{
+  "name": "@subrose/runner",
+  "private": true,
+  "scripts": {
+    "test": "cargo test --locked && python3 -m unittest discover -s host"
+  }
+}

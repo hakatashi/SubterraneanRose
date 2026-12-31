@@ -1,0 +1,108 @@
+# Windows PC の専用ランナーを入れて使う
+
+実 GPU での動作と、thcrap・thprac との同居を、自動で確かめる。[ローダーの手順](loader-on-windows.md)の A・B・D・E に当たる。仕組みは [runner/README.md](../../runner/README.md) にある。
+
+PC の名前、アドレス、パスは、リポジトリ、Issue、PR に書かない。
+
+## 導入(1回だけ)
+
+### 開発機
+
+1. `serve.py` を、リポジトリの外に写す。作業ツリーのものを直接使うと、ブランチを切り替えたときに変わってしまう
+
+```bash
+install -D -m 755 runner/host/serve.py ~/.local/lib/subrose-runner/serve.py
+mkdir -p ~/.local/share/subrose-runner
+```
+
+2. PC で作った公開鍵(次の節)を、`~/.ssh/authorized_keys` に次の形の1行で足す。`<ホーム>` は絶対パスにする
+
+```text
+restrict,command="python3 -I <ホーム>/.local/lib/subrose-runner/serve.py <ホーム>/.local/share/subrose-runner" ssh-ed25519 AAAA… subrose-runner
+```
+
+### Windows PC
+
+1. 専用の鍵を作る。常駐中に使うので、パスフレーズは付けない
+
+```powershell
+ssh-keygen -t ed25519 -f $HOME\.ssh\subrose-runner -C subrose-runner
+```
+
+2. `$HOME\.ssh\config` に足す。**`IdentitiesOnly` を忘れると、普段の鍵が使われる**
+
+```text
+Host subrose-runner
+    HostName <開発機>
+    User <ユーザー名>
+    IdentityFile ~/.ssh/subrose-runner
+    IdentitiesOnly yes
+```
+
+3. `ssh subrose-runner next` を実行し、ホスト鍵を確かめて受け入れる。何も表示されずに終わればよい。`ssh subrose-runner` だけなら `refused` と出る
+4. CI(`Check`)の成果物 `runner` の `subrose-runner.exe` を、新しいフォルダに置く。**テストで1 GB ほど使う**
+5. 同じフォルダに `runner.json` を書く。元のフォルダは読むだけで、変えない
+
+```json
+{
+  "host": "subrose-runner",
+  "game": "C:\\…\\th11",
+  "thcrap": "C:\\…\\thcrap",
+  "thcrap_config": "ja.js",
+  "thprac": "C:\\…\\thprac.exe"
+}
+```
+
+ゲームは、ウィンドウで動く設定にしておく。`thcrap_config` は、thcrap の `config` フォルダにある構成の名前である。
+
+## 使う
+
+1. PC で `subrose-runner.exe` を開いておく。管理者として実行しない
+2. 開発機で、CI が通ったコミットをチェックアウトして実行する
+
+```bash
+runner/host/request.py                     # A・B・D・E の4つ
+runner/host/request.py proxy broken        # 選んだものだけ
+runner/host/request.py --commit <コミット>
+```
+
+3. PC に出た画面で、コミットとテスト名を確かめて「OK」を押す
+
+| テスト | [ローダーの手順](loader-on-windows.md)の番号 |
+| --- | --- |
+| `proxy` | A |
+| `thcrap` | B |
+| `proxy-thprac` | D |
+| `thcrap-thprac` | E |
+| `broken` | 壊した DLL を使う。ゲームが普通に動き、かつ、記録が無いことに気づければ成功 |
+
+どれも、1面を動かずにショットだけでゲームオーバーまで進み、タイトルに戻って終わる(`broken` は途中でやめる)。結果は `~/.local/share/subrose-runner/results/<仕事>/` に残る。`snapshot/` の画面も目で見る。
+
+## 止める
+
+- 動いているテスト: **Ctrl+Alt+End**。ゲーム、thprac、thcrap、送信プログラムがすべて終わる
+- ランナー: 窓を閉じる。動いているテストも終わる
+- 待っている仕事: 開発機の `request.py` を Ctrl+C で止める
+
+## 更新する
+
+PC の `subrose-runner.exe` と、開発機に写した `serve.py` を、手で置き換える。
+
+## 消す
+
+1. PC で、ランナーを閉じてフォルダを消す。`$HOME\.ssh\subrose-runner` と `.pub`、`config` の `Host subrose-runner` も消す
+2. 開発機で、`authorized_keys` の1行、`~/.local/lib/subrose-runner`、`~/.local/share/subrose-runner` を消す
+
+レジストリ、スタートアップ、サービスには何も登録しない。
+
+## ランナーを変えたときに確かめること
+
+| 操作 | 期待すること |
+| --- | --- |
+| 4つのテストを流す | すべて `ok`。画面にゲームだけが写っている |
+| `broken` を流す | `ok` |
+| 承認の画面で「キャンセル」を押す。別の回では、放っておく | `not approved`。`work` に何もできない |
+| `request.py` が待っている間に、`queue/<仕事>/mod.zip` の末尾に1文字足してから承認する | ハッシュが違うと断られる。ゲームは起動しない |
+| テスト中に Ctrl+Alt+End を押す。別の回では、ランナーの窓を閉じる | タスクマネージャーに、`th11.exe`・`thprac.exe`・`throse-sender.exe` が残らない |
+| 前後で、普段の `%LOCALAPPDATA%\throse`、`%APPDATA%\throse`、`%APPDATA%\thprac`、元のゲームと thcrap のフォルダを比べる | 変わっていない |
+| 結果のフォルダを、PC のユーザー名とパスで検索する | 見つからない |

@@ -3,6 +3,7 @@ packages:
   # Not JavaScript. Their package.json only lets pnpm run the build and the tests.
   - mod
   - packages/*
+  - runner
   - sender
 onlyBuiltDependencies:
   - esbuild
