@@ -27,6 +27,12 @@
     "runs": ["full gameover title"],
     "default": true
   },
+  "continue": {
+    "route": "proxy",
+    "thprac": false,
+    "steps": "start over:continue until:1:600 snapshot pause:title close",
+    "runs": ["full gameover continue", "full title title"]
+  },
   "broken": {
     "route": "proxy",
     "thprac": false,

@@ -74,9 +74,10 @@ runner/host/request.py --commit <コミット>
 | `thcrap` | B |
 | `proxy-thprac` | D |
 | `thcrap-thprac` | E |
+| `continue` | なし。ゲームオーバーでコンティニューし、別のランとして記録されることを見る |
 | `broken` | 壊した DLL を使う。ゲームが普通に動き、かつ、記録が無いことに気づければ成功 |
 
-どれも、1面を動かずにショットだけでゲームオーバーまで進み、タイトルに戻って終わる(`broken` は途中でやめる)。結果は `~/.local/share/subrose-runner/results/<仕事>/` に残る。`snapshot/` の画面も目で見る。
+どれも、1面を動かずにショットだけでゲームオーバーまで進み、タイトルに戻って終わる(`broken` と `continue` は、ポーズからタイトルに戻る)。結果は `~/.local/share/subrose-runner/results/<仕事>/` に残る。`snapshot/` の画面も目で見る。
 
 ### ゲームがロード画面で止まったとき
 

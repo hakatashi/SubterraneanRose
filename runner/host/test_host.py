@@ -108,9 +108,13 @@ class JudgeTest(unittest.TestCase):
             (out / "snapshot" / ("th000.png" if test["route"] == "thcrap" else "th000.bmp")).write_bytes(b"x")
         if recorder:
             (out / "throse/sender.lock").touch()
-            header = {"run": "a", "kind": "full", "loader": {"route": route}}
-            log = f"throse-log\t1\t{json.dumps(header)}\nchoice\ttitle\nend\tgameover\n"
-            (out / "throse/runs/a.log").write_text(log)
+            previous = None  # The run that was continued.
+            for i, run in enumerate(test["runs"] or ["full gameover title"]):
+                kind, end, choice = run.split()
+                header = {"run": str(i), "kind": kind, "previous": previous, "loader": {"route": route}}
+                previous = str(i) if choice == "continue" else None
+                log = f"throse-log\t1\t{json.dumps(header)}\nchoice\t{choice}\nend\t{end}\n"
+                (out / f"throse/runs/{i}.log").write_text(log)
         return out
 
     def judge(self, name, outcome="ended", left=(), **differences):
