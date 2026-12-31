@@ -14,8 +14,9 @@ use zip::write::SimpleFileOptions;
 
 /// Until the window of the game appears. thcrap has to load first.
 const START_LIMIT: Duration = Duration::from_secs(90);
-/// A person would not add thprac to a game that has just appeared either.
-const SETTLE: Duration = Duration::from_secs(3);
+/// From the window to the title. The logo is shown for 180 frames, and then another thread of the game frees its textures.
+/// On a real GPU, the game froze in the graphics driver at that moment when thprac was added around it.
+const SETTLE: Duration = Duration::from_secs(10);
 const THPRAC_LIMIT: Duration = Duration::from_secs(30);
 const PLAY_LIMIT: Duration = Duration::from_secs(600);
 /// For what the game has started, above all the sender.
