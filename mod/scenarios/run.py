@@ -4,6 +4,7 @@
 Usage: run.py [<scenario>...]     defaults to all scenarios
 The setup and the steps are described in docs/procedures/scenarios-on-wine.md.
 """
+
 import argparse
 import hashlib
 import json
@@ -20,7 +21,7 @@ from compare import compare
 
 HERE = Path(__file__).resolve().parent
 sys.path.append(str(HERE.parents[1] / "packages/event-format"))
-from test_event_format import read_log  # noqa: E402  The strict reader of the format.
+from test_event_format import read_log  # The strict reader of the format.
 
 SHA256 = {"th11.exe": "2978b17f6184d100d249d4311348dd30c5c32ec75c014b667a525b797d3d8813"}
 MAX_STARTS = 4
@@ -66,22 +67,56 @@ def play(config, build, steps, out, replay, options):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     name = f"throse-scenario-{os.getpid()}-{'-'.join(out.parts[-4:])}"
-    mounts = {config["game"]: "/src/game", config["prefix"]: "/src/prefix", build: "/src/build",
-              HERE / "inside.sh": "/src/inside.sh"}
+    mounts = {
+        config["game"]: "/src/game",
+        config["prefix"]: "/src/prefix",
+        build: "/src/build",
+        HERE / "inside.sh": "/src/inside.sh",
+    }
     if replay:
         mounts[replay] = "/src/replay"
-    command = ["docker", "run", "--rm", "--name", name, "--network", "none", "--cpus", "3", "--memory", "4g",
-               "--user", f"{os.getuid()}:{os.getgid()}", "--tmpfs", "/work:exec,mode=1777,size=1500m"]
+    command = [
+        "docker",
+        "run",
+        "--rm",
+        "--name",
+        name,
+        "--network",
+        "none",
+        "--cpus",
+        "3",
+        "--memory",
+        "4g",
+        "--user",
+        f"{os.getuid()}:{os.getgid()}",
+        "--tmpfs",
+        "/work:exec,mode=1777,size=1500m",
+    ]
     for source, target in mounts.items():
         command += ["-v", f"{source}:{target}:ro"]
     # The recorder writes to the file once per second of real time, so at a high speed a kill would lose most of the run.
     speed = min(options.speed, 1) if steps.endswith("kill") else options.speed
-    command += ["-v", f"{out}:/out", "-e", f"THROSE_SCENARIO={steps}", "-e", f"THROSE_SCENARIO_SPEED={speed}",
-                "-e", f"THROSE_SCENARIO_DRAW={int(options.draw)}", "-e", f"LIMIT={options.limit}",
-                "--entrypoint", "bash", config["image"], "/src/inside.sh"]
+    command += [
+        "-v",
+        f"{out}:/out",
+        "-e",
+        f"THROSE_SCENARIO={steps}",
+        "-e",
+        f"THROSE_SCENARIO_SPEED={speed}",
+        "-e",
+        f"THROSE_SCENARIO_DRAW={int(options.draw)}",
+        "-e",
+        f"LIMIT={options.limit}",
+        "--entrypoint",
+        "bash",
+        config["image"],
+        "/src/inside.sh",
+    ]
     with open(out / "run.log", "wb") as log:
         try:
-            subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log, stderr=log, timeout=options.limit + 120, check=False)
+            subprocess.run(
+                command, stdin=subprocess.DEVNULL, stdout=log, stderr=log, timeout=options.limit + 120, check=False
+            )
         except subprocess.TimeoutExpired:
             subprocess.run(["docker", "kill", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
             log.write(b"timeout\n")

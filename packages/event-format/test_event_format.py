@@ -2,13 +2,28 @@
 
 read_log() follows README.md as directly as possible. It is not used by the product.
 """
+
 import json
 import unittest
 from pathlib import Path
 
 SAMPLES = Path(__file__).resolve().parent / "samples"
-REQUIRED = {"run", "kind", "game", "exe", "mod", "loader", "tools", "started", "difficulty", "character", "shot", "initial",
-            "score_unit", "sample"}
+REQUIRED = {
+    "run",
+    "kind",
+    "game",
+    "exe",
+    "mod",
+    "loader",
+    "tools",
+    "started",
+    "difficulty",
+    "character",
+    "shot",
+    "initial",
+    "score_unit",
+    "sample",
+}
 REASONS = {"clear", "gameover", "retry", "title", "exit", "unknown"}
 
 
@@ -104,7 +119,7 @@ def read_log(data):
                 raise ValueError(line)
             for check, value in zip(columns, values):
                 check(value)
-            for value in values[len(columns):] if rest else []:
+            for value in values[len(columns) :] if rest else []:
                 rest(value)
         except ValueError:
             skipped += 1
@@ -114,8 +129,16 @@ def read_log(data):
             end = values[0]
     ticks = [int(v[0]) for k, v in rows if k == "f"]
     count = [k for k, _ in rows].count
-    return {"status": "ok", "skipped": skipped, "credits": count("credit"), "end": end, "misses": count("miss"),
-            "bombs": count("bomb"), "frames": [ticks[0], ticks[-1]] if ticks else None, "previous": header.get("previous")}
+    return {
+        "status": "ok",
+        "skipped": skipped,
+        "credits": count("credit"),
+        "end": end,
+        "misses": count("miss"),
+        "bombs": count("bomb"),
+        "frames": [ticks[0], ticks[-1]] if ticks else None,
+        "previous": header.get("previous"),
+    }
 
 
 class EventFormatTest(unittest.TestCase):

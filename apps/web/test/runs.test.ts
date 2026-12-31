@@ -5,7 +5,13 @@ import { gzipSync } from "node:zlib";
 import { beforeEach, expect, test, vi } from "vitest";
 import app from "../worker/app.ts";
 import type { Env, RunMessage } from "../worker/env.ts";
-import { MAX_DAILY_BYTES, MAX_RETRIES, MAX_UPLOAD_BYTES, processRun, secondsUntilNextDay } from "../worker/runs.ts";
+import {
+  MAX_DAILY_BYTES,
+  MAX_RETRIES,
+  MAX_UPLOAD_BYTES,
+  processRun,
+  secondsUntilNextDay,
+} from "../worker/runs.ts";
 import { migratedDatabase, testEnv } from "./support.ts";
 
 // The login itself is tested in auth.test.ts, and the tokens in devices.test.ts. Here, the cookie or the token is
@@ -23,7 +29,10 @@ vi.mock("../worker/auth.ts", async (original) => ({
     api: {
       getSession: async ({ headers }: { headers: Headers }) => {
         const id = headers.get("cookie");
-        return { headers: new Headers(), response: id && { user: { id, email: `${id}@example.com` } } };
+        return {
+          headers: new Headers(),
+          response: id && { user: { id, email: `${id}@example.com` } },
+        };
       },
     },
   }),
@@ -31,8 +40,18 @@ vi.mock("../worker/auth.ts", async (original) => ({
 
 const ORIGIN = "https://app.test";
 const ID = "01941f29-7c00-7000-8000-000000000001";
-const wasm = new WebAssembly.Module(readFileSync(new URL("../../../target/wasm32-unknown-unknown/release/subrose_analysis.wasm", import.meta.url)));
-const sample = (name: string) => gzipSync(readFileSync(new URL(`../../../packages/event-format/samples/${name}`, import.meta.url)));
+const wasm = new WebAssembly.Module(
+  readFileSync(
+    new URL(
+      "../../../target/wasm32-unknown-unknown/release/subrose_analysis.wasm",
+      import.meta.url,
+    ),
+  ),
+);
+const sample = (name: string) =>
+  gzipSync(
+    readFileSync(new URL(`../../../packages/event-format/samples/${name}`, import.meta.url)),
+  );
 
 const sha256 = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
 const PATH = `runs/allowed/${ID}/log.gz`;
@@ -47,7 +66,9 @@ let notices: string[];
 beforeEach(() => {
   db = migratedDatabase();
   for (const id of ["allowed", "second"]) {
-    db.prepare(`insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt") values (?, ?, ?, 1, '', '')`).run(id, id, `${id}@example.com`);
+    db.prepare(
+      `insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt") values (?, ?, ?, 1, '', '')`,
+    ).run(id, id, `${id}@example.com`);
   }
   objects = new Map();
   metadata = new Map();
@@ -58,11 +79,19 @@ beforeEach(() => {
       async put(key: string, value: ReadableStream | string, options?: R2PutOptions) {
         const data = new Uint8Array(await new Response(value).arrayBuffer());
         // What R2 answers, according to a trial with wrangler.
-        if (options?.sha256 && options.sha256 !== sha256(data)) throw new Error("put: The SHA-256 checksum you specified did not match what we received. (10037)");
-        if (options?.onlyIf && objects.has(key)) return null;
+        if (options?.sha256 && options.sha256 !== sha256(data)) {
+          throw new Error(
+            "put: The SHA-256 checksum you specified did not match what we received. (10037)",
+          );
+        }
+        if (options?.onlyIf && objects.has(key)) {
+          return null;
+        }
         objects.set(key, data);
         metadata.set(key, {
-          checksums: (options?.sha256 ? { sha256: new Uint8Array(Buffer.from(options.sha256 as string, "hex")).buffer } : {}) as R2Checksums,
+          checksums: (options?.sha256
+            ? { sha256: new Uint8Array(Buffer.from(options.sha256 as string, "hex")).buffer }
+            : {}) as R2Checksums,
           customMetadata: options?.customMetadata,
         });
         return metadata.get(key);
@@ -70,31 +99,67 @@ beforeEach(() => {
       head: async (key: string) => metadata.get(key) ?? null,
       async get(key: string) {
         const data = objects.get(key);
-        if (!data) return null;
+        if (!data) {
+          return null;
+        }
         const response = new Response(data.slice());
-        return { body: response.body, json: () => response.json(), arrayBuffer: () => response.arrayBuffer() };
+        return {
+          body: response.body,
+          json: () => response.json(),
+          arrayBuffer: () => response.arrayBuffer(),
+        };
       },
     } as unknown as R2Bucket,
-    QUEUE: { send: async (message: RunMessage) => void queue.push(message) } as unknown as Env["QUEUE"],
-    NOTIFIER: { getByName: (user: string) => ({ notifyRun: async (id: string) => void notices.push(`${user} ${id}`) }) } as unknown as Env["NOTIFIER"],
+    QUEUE: {
+      send: async (message: RunMessage) => void queue.push(message),
+    } as unknown as Env["QUEUE"],
+    NOTIFIER: {
+      getByName: (user: string) => ({
+        notifyRun: async (id: string) => void notices.push(`${user} ${id}`),
+      }),
+    } as unknown as Env["NOTIFIER"],
   });
 });
 
-const send = (body: Uint8Array, { user = "allowed", id = ID, headers = {} }: { user?: string; id?: string; headers?: Record<string, string> } = {}) =>
-  app.request(`https://mod.test/v1/runs/${id}`, {
-    method: "PUT", body: body as BodyInit,
-    headers: { authorization: `Bearer ${user}`, "content-length": String(body.length), "x-content-sha256": sha256(body), ...headers },
-  }, env);
+const send = (
+  body: Uint8Array,
+  {
+    user = "allowed",
+    id = ID,
+    headers = {},
+  }: { user?: string; id?: string; headers?: Record<string, string> } = {},
+) =>
+  app.request(
+    `https://mod.test/v1/runs/${id}`,
+    {
+      method: "PUT",
+      body: body as BodyInit,
+      headers: {
+        authorization: `Bearer ${user}`,
+        "content-length": String(body.length),
+        "x-content-sha256": sha256(body),
+        ...headers,
+      },
+    },
+    env,
+  );
 /** The ID that the server gave to the run of a user. */
-const idOf = (user: string) => db.prepare(`select "id" from "run" where "userId" = ?`).get(user)?.id as string;
+const idOf = (user: string) =>
+  db.prepare(`select "id" from "run" where "userId" = ?`).get(user)?.id as string;
 const read = async (user = "allowed", id = idOf(user)) => {
-  const res = await app.request(`${ORIGIN}/api/diagnostics/runs/${id}`, { headers: { cookie: user } }, env);
+  const res = await app.request(
+    `${ORIGIN}/api/diagnostics/runs/${id}`,
+    { headers: { cookie: user } },
+    env,
+  );
   return res.ok ? ((await res.json()) as Record<string, any>) : res.status;
 };
 /** What counts towards the limit of the day. */
 const counted = () => db.prepare(`select sum("bytes") as "bytes" from "upload"`).get()?.bytes ?? 0;
 const work = async (attempts = 1) => {
-  for (const message of queue.splice(0)) await processRun(env, wasm, message, attempts);
+  for (const message of queue.splice(0)) {
+    await processRun(env, wasm, message, attempts);
+  }
 };
 
 test("a log is stored, analyzed and announced", async () => {
@@ -107,7 +172,9 @@ test("a log is stored, analyzed and announced", async () => {
   expect(objects.get(PATH)).toEqual(new Uint8Array(log));
   await work();
   expect(await read()).toMatchObject({
-    status: "done", error: null, analysisVersion: 0,
+    status: "done",
+    error: null,
+    analysisVersion: 0,
     summary: { end: "gameover", misses: 2, bombs: 1 },
     detail: { stages: [{ stage: 1, misses: 2, bombs: 1 }] },
   });
@@ -137,11 +204,11 @@ test("a different log for the same run is refused, and the first one stays", asy
 test("of two different logs that arrive at the same time, one is refused", async () => {
   const logs = [sample("gameover-continue.log"), sample("continued.log")];
   // Neither request sees the log of the other one before storing its own.
-  const { head } = env.BUCKET;
+  const head = env.BUCKET.head.bind(env.BUCKET);
   let early = 2;
   env.BUCKET.head = async (key: string) => (early-- > 0 ? null : head(key));
   const statuses = await Promise.all(logs.map(async (log) => (await send(log)).status));
-  expect([...statuses].sort()).toEqual([202, 409]);
+  expect([...statuses].sort((a, b) => a - b)).toEqual([202, 409]);
   const winner = logs[statuses.indexOf(202)]!;
   expect(objects.get(PATH)).toEqual(new Uint8Array(winner));
   expect(counted()).toBe(winner.length);
@@ -159,7 +226,11 @@ test("a run that was stored but not registered or queued is completed by sending
   vi.spyOn(console, "error").mockImplementation(() => {});
   const log = sample("continued.log");
   const { QUEUE } = env;
-  env.QUEUE = { send: async () => { throw new Error("down"); } } as unknown as Env["QUEUE"];
+  env.QUEUE = {
+    send: async () => {
+      throw new Error("down");
+    },
+  } as unknown as Env["QUEUE"];
   expect((await send(log)).status).toBe(500);
   env.QUEUE = QUEUE;
   expect((await send(log)).status).toBe(202);
@@ -185,7 +256,9 @@ test("a stored log without a recorded hash, such as one from a backup, is compar
 
 test("a failure of the storage does not use up the limit", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  env.BUCKET.put = async () => { throw new Error("down"); };
+  env.BUCKET.put = async () => {
+    throw new Error("down");
+  };
   expect((await send(sample("continued.log"))).status).toBe(500);
   expect(counted()).toBe(0);
 });
@@ -197,7 +270,11 @@ test("what exceeds the limit of the day is refused until the next day", async ()
     const used = MAX_DAILY_BYTES - log.length;
     db.prepare(`insert into "upload" values ('allowed', '2027-01-01', ?)`).run(used + 1);
     const res = await send(log);
-    expect([res.status, res.headers.get("retry-after"), await res.json()]).toEqual([429, "3600", { error: "daily_limit" }]);
+    expect([res.status, res.headers.get("retry-after"), await res.json()]).toEqual([
+      429,
+      "3600",
+      { error: "daily_limit" },
+    ]);
     expect([objects.size, queue.length, counted()]).toEqual([0, 0, used + 1]);
     expect((await send(log, { user: "second" })).status).toBe(202);
 
@@ -219,7 +296,11 @@ test("too many requests of one user are refused", async () => {
   const keys: string[] = [];
   env.RUN_LIMITER = { limit: async ({ key }) => (keys.push(key), { success: false }) };
   const res = await send(sample("continued.log"));
-  expect([res.status, res.headers.get("retry-after"), await res.json()]).toEqual([429, "60", { error: "rate_limited" }]);
+  expect([res.status, res.headers.get("retry-after"), await res.json()]).toEqual([
+    429,
+    "60",
+    { error: "rate_limited" },
+  ]);
   expect([keys, objects.size]).toEqual([["allowed"], 0]);
 });
 
@@ -288,7 +369,13 @@ test("a success at the last attempt replaces the failure", async () => {
 });
 
 test("a failed notification does not fail the analysis", async () => {
-  env.NOTIFIER = { getByName: () => ({ notifyRun: async () => { throw new Error("down"); } }) } as unknown as Env["NOTIFIER"];
+  env.NOTIFIER = {
+    getByName: () => ({
+      notifyRun: async () => {
+        throw new Error("down");
+      },
+    }),
+  } as unknown as Env["NOTIFIER"];
   vi.spyOn(console, "error").mockImplementation(() => {});
   await send(sample("continued.log"));
   await work();
@@ -301,17 +388,30 @@ test("only an allowed person can send a log, and only within the limits", async 
   expect(await status({ user: "" })).toBe(401);
   expect(await status({ user: "stranger" })).toBe(403);
   expect(await status({ id: "..%2Fx" })).toBe(400);
-  for (const digest of ["", "x", sha256(log).toUpperCase()]) expect(await status({ headers: { "x-content-sha256": digest } })).toBe(400);
+  for (const digest of ["", "x", sha256(log).toUpperCase()]) {
+    expect(await status({ headers: { "x-content-sha256": digest } })).toBe(400);
+  }
   expect(await status({ headers: { "content-length": "" } })).toBe(411);
   expect(await status({ headers: { "content-length": String(MAX_UPLOAD_BYTES + 1) } })).toBe(413);
-  expect((await app.request(`${ORIGIN}/v1/runs/${ID}`, { method: "PUT", headers: { authorization: "Bearer allowed" } }, env)).status).toBe(404);
+  expect(
+    (
+      await app.request(
+        `${ORIGIN}/v1/runs/${ID}`,
+        { method: "PUT", headers: { authorization: "Bearer allowed" } },
+        env,
+      )
+    ).status,
+  ).toBe(404);
   expect([objects.size, queue.length]).toEqual([0, 0]);
 });
 
 test("notifications need a WebSocket request from the own site and a login", async () => {
-  const status = async (headers: Record<string, string>) => (await app.request(`${ORIGIN}/api/notifications`, { headers }, env)).status;
+  const status = async (headers: Record<string, string>) =>
+    (await app.request(`${ORIGIN}/api/notifications`, { headers }, env)).status;
   expect(await status({ cookie: "allowed", origin: ORIGIN })).toBe(426);
-  expect(await status({ cookie: "allowed", upgrade: "websocket", origin: "https://evil.test" })).toBe(403);
+  expect(
+    await status({ cookie: "allowed", upgrade: "websocket", origin: "https://evil.test" }),
+  ).toBe(403);
   expect(await status({ cookie: "allowed", upgrade: "websocket" })).toBe(403);
   expect(await status({ upgrade: "websocket", origin: ORIGIN })).toBe(401);
 });

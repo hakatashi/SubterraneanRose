@@ -26,6 +26,7 @@ pnpm dev         # ウェブの画面と API の開発用サーバーをまと�
 pnpm test        # ウェブ・送信プログラム・MOD・区間の表・イベントログの形式のテストをまとめて実行する
 pnpm build       # ウェブ・送信プログラム・MOD をまとめてビルドする
 pnpm typecheck   # ウェブの型の検査
+pnpm format      # 全言語のコードを整形し、linter にかける。--check を付けると書き換えない。uv が要る
 ```
 
 1つだけ実行するには、`pnpm --filter @subrose/web test` のように指定する(ほかは `@subrose/sender`、`@subrose/mod`、`@subrose/sections`、`@subrose/analysis`、`@subrose/event-format`)。`cargo test` や `make -C mod test` でもよい。

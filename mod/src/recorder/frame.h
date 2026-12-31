@@ -27,14 +27,14 @@ struct Boss {
     bool present = false;
     std::optional<Location> at;
     Value hp;
-    Value timed_out;   // Whether the last attack of this enemy ended because its time was over.
+    Value timed_out;     // Whether the last attack of this enemy ended because its time was over.
     bool timed = false;  // The current attack has a time limit.
-    Value time_left;   // In frames.
+    Value time_left;     // In frames.
 };
 
 struct Frame {
-    int64_t tick = 0;   // How many times the screen has been updated.
-    int64_t clock = 0;  // Real time in milliseconds, from any starting point.
+    int64_t tick = 0;      // How many times the screen has been updated.
+    int64_t clock = 0;     // Real time in milliseconds, from any starting point.
     bool dropped = false;  // Frames before this one were lost, because the writer was too slow.
 
     bool playing = false;  // In a stage. If not, only `title` and `mode` are filled in.

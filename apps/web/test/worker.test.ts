@@ -19,7 +19,10 @@ test("unknown API paths return an error code", async () => {
 
 test.each([
   ["app.test", { "/": 200, "/api/health": 200, "/v1/health": 404, "/v1": 404 }],
-  ["mod.test", { "/": 404, "/api/health": 404, "/api/auth/ok": 404, "/v1/health": 200, "/v1/unknown": 404 }],
+  [
+    "mod.test",
+    { "/": 404, "/api/health": 404, "/api/auth/ok": 404, "/v1/health": 200, "/v1/unknown": 404 },
+  ],
   ["localhost", { "/": 200, "/api/health": 200, "/v1/health": 200 }],
 ])("%s serves only its own paths", async (host, paths) => {
   for (const [path, status] of Object.entries(paths)) {

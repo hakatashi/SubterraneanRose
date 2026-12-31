@@ -3,6 +3,7 @@
 
 Every folder named "locales" must have one flat JSON file per language.
 """
+
 import json
 import re
 import subprocess
@@ -29,8 +30,18 @@ def check(name, tables):
 
 
 def main():
-    root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, text=True, check=True).stdout.strip())
-    files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", "*.json"], cwd=root, stdout=subprocess.PIPE, text=True, check=True).stdout
+    root = Path(
+        subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, text=True, check=True
+        ).stdout.strip()
+    )
+    files = subprocess.run(
+        ["git", "ls-files", "-co", "--exclude-standard", "-z", "*.json"],
+        cwd=root,
+        stdout=subprocess.PIPE,
+        text=True,
+        check=True,
+    ).stdout
     folders = sorted({(root / f).parent for f in files.split("\0") if f and Path(f).parent.name == "locales"})
     if not folders:
         print("No messages found", file=sys.stderr)
@@ -38,7 +49,10 @@ def main():
     found = []
     for folder in folders:
         paths = {loc: folder / f"{loc}.json" for loc in LOCALES}
-        found += check(str(folder.relative_to(root)), {loc: json.loads(p.read_text(encoding="utf-8")) if p.exists() else None for loc, p in paths.items()})
+        found += check(
+            str(folder.relative_to(root)),
+            {loc: json.loads(p.read_text(encoding="utf-8")) if p.exists() else None for loc, p in paths.items()},
+        )
     print("\n".join(found) or f"No problems found in {len(folders)} message folders")
     return 1 if found else 0
 

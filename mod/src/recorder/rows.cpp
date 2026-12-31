@@ -11,7 +11,8 @@ constexpr int kClockInterval = 1000;  // Milliseconds.
 std::string Text(const Value& v) { return v ? std::to_string(*v) : "-"; }
 
 std::string Text(const std::optional<float>& v) {
-    if (!v) return "-";
+    if (!v)
+        return "-";
     char buf[64];
     snprintf(buf, sizeof(buf), "%.3f", static_cast<double>(*v));
     return buf;
@@ -37,7 +38,8 @@ void Rows::Row(const char* format, ...) {
 }
 
 void Rows::Changed(const char* name, const Value& now, const Value& before) {
-    if (full_ || now != before) Row("%s\t%s", name, Text(now).c_str());
+    if (full_ || now != before)
+        Row("%s\t%s", name, Text(now).c_str());
 }
 
 void Rows::Sample(const Frame& f) {
@@ -45,9 +47,11 @@ void Rows::Sample(const Frame& f) {
         Text(f.graze).c_str(), Text(f.power).c_str(), Text(f.x).c_str(), Text(f.y).c_str());
     for (int i = 0; i < kBossSlots; i++) {
         const Boss& b = f.boss[i];
-        if (!b.present) continue;
+        if (!b.present)
+            continue;
         Row("boss_hp\t%d\t%s", i, Text(b.hp).c_str());
-        if (b.timed) Row("timer\t%d\t%s", i, Text(b.time_left).c_str());
+        if (b.timed)
+            Row("timer\t%d\t%s", i, Text(b.time_left).c_str());
     }
 }
 
@@ -77,23 +81,30 @@ void Rows::Add(const Frame& f, std::string& out) {
         Row("credit\t1\t%s", f.continues ? Text(f.continues).c_str() : "0");
         clock_start_ = f.clock;
     }
-    if (rewound) Row("rewind\t%" PRId32, p.stage_frame);
-    if (skipped || (lost_ && !first_)) Row("gap\t%" PRId32, p.stage_frame);
+    if (rewound)
+        Row("rewind\t%" PRId32, p.stage_frame);
+    if (skipped || (lost_ && !first_))
+        Row("gap\t%" PRId32, p.stage_frame);
     lost_ = false;
 
     for (int i = 0; i < kEclFiles; i++) {
         const EclFile& e = f.ecl[i];
-        if (e == p.ecl[i] && !(full_ && e.loaded)) continue;
-        if (e.layout) Row("ecl\t%d\t%08" PRIx32, i, *e.layout);
-        else Row("ecl\t%d\t-", i);
+        if (e == p.ecl[i] && !(full_ && e.loaded))
+            continue;
+        if (e.layout)
+            Row("ecl\t%d\t%08" PRIx32, i, *e.layout);
+        else
+            Row("ecl\t%d\t-", i);
     }
     if (full_ || f.main != p.main)
         Row("main\t%s\t%s", Text(f.main).c_str(), Text(f.main_time).c_str());
     for (int i = 0; i < kBossSlots; i++) {
         const Boss &b = f.boss[i], &before = p.boss[i];
         const bool appeared = b.present && (full_ || !before.present);
-        if (!b.present && before.present) Row("boss\t%d\t-", i);
-        if (appeared || (b.present && b.at != before.at)) Row("boss\t%d\t%s", i, Text(b.at).c_str());
+        if (!b.present && before.present)
+            Row("boss\t%d\t-", i);
+        if (appeared || (b.present && b.at != before.at))
+            Row("boss\t%d\t%s", i, Text(b.at).c_str());
         if (appeared || (b.present && b.timed_out != before.timed_out))
             Row("boss_timeout\t%d\t%s", i, Text(b.timed_out).c_str());
     }
@@ -117,7 +128,8 @@ void Rows::Add(const Frame& f, std::string& out) {
         clock_last_ = f.clock;
     }
     // Compared by tens, so that a sample is not lost with a skipped frame.
-    if (full_ || f.stage_frame / kSampleInterval != p.stage_frame / kSampleInterval) Sample(f);
+    if (full_ || f.stage_frame / kSampleInterval != p.stage_frame / kSampleInterval)
+        Sample(f);
 
     last_ = f;
     first_ = false;

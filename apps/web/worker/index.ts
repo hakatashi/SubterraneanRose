@@ -15,7 +15,9 @@ export default {
       }
       const { userId } = body;
       const stored = await env.BUCKET.get(`diagnostics/${userId}`);
-      if (!stored) throw new Error("The object written before sending the message is missing");
+      if (!stored) {
+        throw new Error("The object written before sending the message is missing");
+      }
       await env.NOTIFIER.getByName(userId).recordDiagnostics(await stored.text());
     }
   },

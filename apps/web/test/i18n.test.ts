@@ -10,6 +10,8 @@ test("picks the first supported language", () => {
 });
 
 test("every language has its own text and fills in variables", () => {
-  const texts = (["ja", "en", "zh-Hans"] as const).map((lng) => i18n.t("footer.version", { lng, version: "1.2" }));
+  const texts = (["ja", "en", "zh-Hans"] as const).map((lng) =>
+    i18n.t("footer.version", { lng, version: "1.2" }),
+  );
   expect(texts).toEqual(["バージョン 1.2", "Version 1.2", "版本 1.2"]);
 });

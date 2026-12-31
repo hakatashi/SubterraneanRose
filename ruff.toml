@@ -1,0 +1,6 @@
+line-length = 120
+include = ["*.py"] # Ruff would also format the code in Markdown.
+
+[lint]
+# Class attributes are used as constants here, and nothing changes them.
+ignore = ["RUF012"]

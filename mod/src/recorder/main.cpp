@@ -52,7 +52,8 @@ void Capture() {
 }
 
 HRESULT WINAPI OnPresent(void* self, const RECT* from, const RECT* to, HWND window, const void* dirty) {
-    if (g_frames < kHealthyFrames && ++g_frames == kHealthyFrames) g_healthy();
+    if (g_frames < kHealthyFrames && ++g_frames == kHealthyFrames)
+        g_healthy();
 #ifdef THROSE_MEASURE
     const Stopwatch watch;
 #endif
@@ -77,10 +78,12 @@ void Drain(bool may_begin) {
 // The hook stays until the process ends, because another tool may have put its own hook on top of it.
 bool Hook() {
     void*** device;
-    while (!(device = *reinterpret_cast<void*** volatile*>(g_game->device))) Sleep(50);
+    while (!(device = *reinterpret_cast<void*** volatile*>(g_game->device)))
+        Sleep(50);
     void** entry = &(*device)[kPresentIndex];
     DWORD old;
-    if (!VirtualProtect(entry, sizeof(*entry), PAGE_EXECUTE_READWRITE, &old)) return false;
+    if (!VirtualProtect(entry, sizeof(*entry), PAGE_EXECUTE_READWRITE, &old))
+        return false;
     g_present = reinterpret_cast<Present>(*entry);
     *entry = reinterpret_cast<void*>(&OnPresent);
     VirtualProtect(entry, sizeof(*entry), old, &old);
@@ -88,7 +91,8 @@ bool Hook() {
 }
 
 DWORD WINAPI WriterThread(void*) {
-    if (!Hook()) return 0;
+    if (!Hook())
+        return 0;
     for (;;) {
         g_writing = true;
         Drain(true);
@@ -102,7 +106,8 @@ DWORD WINAPI WriterThread(void*) {
 // trusted, and the file stays as it is after a crash. This runs in DllMain, so it only completes the current file.
 // A run that began after the last round of the writer, less than about 0.1 seconds ago, is not recorded.
 void ProcessExit() {
-    if (!g_writer || g_writing) return;
+    if (!g_writer || g_writing)
+        return;
     Drain(false);
     g_writer->Finish();
 #ifdef THROSE_MEASURE
@@ -114,11 +119,13 @@ void ProcessExit() {
 std::wstring RunFolder() {
     wchar_t buf[MAX_PATH];
     const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
-    if (!n || n >= MAX_PATH) return {};
+    if (!n || n >= MAX_PATH)
+        return {};
     std::wstring folder = buf;
     for (const wchar_t* name : {L"\\throse", L"\\runs"}) {
         folder += name;
-        if (!CreateDirectoryW(folder.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) return {};
+        if (!CreateDirectoryW(folder.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)
+            return {};
     }
     return folder;
 }
@@ -128,32 +135,39 @@ std::string LoaderJson(const ThroseHost& host) {
     std::string version;
     if (host.size >= offsetof(ThroseHost, loader) + sizeof(host.loader) && host.loader)
         for (const char* c = host.loader; *c && version.size() < 32; c++)
-            if (isalnum(static_cast<unsigned char>(*c)) || *c == '.' || *c == '-') version += *c;
+            if (isalnum(static_cast<unsigned char>(*c)) || *c == '.' || *c == '-')
+                version += *c;
     return "{\"version\":\"" + version + "\",\"route\":\"" + (host.route == kThroseThcrap ? "thcrap" : "proxy") + "\"}";
 }
 }  // namespace
 
 extern "C" __declspec(dllexport) int32_t __cdecl throse_start(const ThroseHost* host) {
-    if (host->version != kThroseInterface || host->size < kThroseHostMinSize) return kThroseFailed;
+    if (host->version != kThroseInterface || host->size < kThroseHostMinSize)
+        return kThroseFailed;
     g_game = IdentifyGame();
-    if (!g_game) return kThroseDormant;
+    if (!g_game)
+        return kThroseDormant;
     TerminateOnAbort();
     g_healthy = host->healthy;
     const std::wstring folder = RunFolder();
     // Not a fault of this version, so it must not be counted as one.
-    if (folder.empty()) return kThroseDormant;
+    if (folder.empty())
+        return kThroseDormant;
     LARGE_INTEGER frequency;
     QueryPerformanceFrequency(&frequency);
     g_frequency = frequency.QuadPart;
     g_writer = new Writer(*g_game, folder, LoaderJson(*host));
     const HANDLE t = CreateThread(nullptr, 0, WriterThread, nullptr, 0, nullptr);
-    if (!t) return kThroseFailed;
+    if (!t)
+        return kThroseFailed;
     CloseHandle(t);
     return kThroseRunning;
 }
 
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID process_ends) {
-    if (reason == DLL_PROCESS_ATTACH) DisableThreadLibraryCalls(inst);
-    if (reason == DLL_PROCESS_DETACH && process_ends) ProcessExit();
+    if (reason == DLL_PROCESS_ATTACH)
+        DisableThreadLibraryCalls(inst);
+    if (reason == DLL_PROCESS_DETACH && process_ends)
+        ProcessExit();
     return TRUE;
 }

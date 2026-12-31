@@ -18,8 +18,14 @@ export function SignIn({ returnTo }: { returnTo: string }) {
   const signIn = async (provider: "google" | "discord") => {
     setFailed(false);
     // On success, this leaves the page.
-    const result = await authClient.signIn.social({ provider, callbackURL: returnTo, errorCallbackURL: returnTo });
-    if (result.error) setFailed(true);
+    const result = await authClient.signIn.social({
+      provider,
+      callbackURL: returnTo,
+      errorCallbackURL: returnTo,
+    });
+    if (result.error) {
+      setFailed(true);
+    }
   };
 
   return (
@@ -27,9 +33,15 @@ export function SignIn({ returnTo }: { returnTo: string }) {
       <p>{t("login.restricted")}</p>
       {error === "not_allowed" && <p role="alert">{t("login.notAllowed")}</p>}
       {error === "email_not_verified" && <p role="alert">{t("login.emailNotVerified")}</p>}
-      {(failed || (error && !["not_allowed", "email_not_verified"].includes(error))) && <p role="alert">{t("login.failed")}</p>}
-      <button type="button" disabled={isPending} onClick={() => void signIn("google")}>{t("login.google")}</button>
-      <button type="button" disabled={isPending} onClick={() => void signIn("discord")}>{t("login.discord")}</button>
+      {(failed || (error && !["not_allowed", "email_not_verified"].includes(error))) && (
+        <p role="alert">{t("login.failed")}</p>
+      )}
+      <button type="button" disabled={isPending} onClick={() => void signIn("google")}>
+        {t("login.google")}
+      </button>
+      <button type="button" disabled={isPending} onClick={() => void signIn("discord")}>
+        {t("login.discord")}
+      </button>
     </>
   );
 }

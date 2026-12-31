@@ -7,7 +7,9 @@ const MIGRATIONS = new URL("../migrations/", import.meta.url);
 /** SQLite in memory with all migrations applied, and with the part of D1 that the Worker uses. Better Auth accepts it as well. */
 export function migratedDatabase(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
-  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
+  for (const file of readdirSync(MIGRATIONS)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()) {
     db.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
   }
   const prepare = db.prepare.bind(db);

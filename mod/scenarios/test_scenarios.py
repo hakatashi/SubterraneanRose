@@ -1,9 +1,10 @@
 """Tests that do not need the game. Run by CI."""
+
 import tempfile
 import threading
 import unittest
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
 import run
 from compare import compare
@@ -31,14 +32,23 @@ class CompareTest(unittest.TestCase):
                 self.assertEqual(compare(path.read_bytes(), path.read_bytes()), [])
 
     def test_ids_time_and_drawn_frames_are_ignored(self):
-        other = ["f 510 1 1", "lives 2", "sample 0 5049660", "f 515 1 6", "clock 1000", "f 519 1 10", "sample 5 5049660",
-                 "f 525 1 16", "bomb power=20>0"]
+        other = [
+            "f 510 1 1",
+            "lives 2",
+            "sample 0 5049660",
+            "f 515 1 6",
+            "clock 1000",
+            "f 519 1 10",
+            "sample 5 5049660",
+            "f 525 1 16",
+            "bomb power=20>0",
+        ]
         self.assertEqual(compare(log(*PLAY), log(*other, run_id="b")), [])
 
     def test_differences(self):
         for i, row in ((1, "lives 1"), (3, "f 19 1 11"), (4, "sample 6 5049660"), (0, "f 10 2 1")):
             with self.subTest(row):
-                self.assertTrue(compare(log(*PLAY), log(*PLAY[:i], row, *PLAY[i + 1:])))
+                self.assertTrue(compare(log(*PLAY), log(*PLAY[:i], row, *PLAY[i + 1 :])))
 
     def test_missing_rows(self):
         self.assertTrue(compare(log(*PLAY), log(*PLAY[:1], *PLAY[2:])))

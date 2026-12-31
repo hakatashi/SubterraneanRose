@@ -14,7 +14,8 @@ struct EclIndex {
 
     bool InMain(uint32_t offset) const {
         for (int i = 0; i < count; i++)
-            if (offset >= main[i].begin && offset < main[i].end) return true;
+            if (offset >= main[i].begin && offset < main[i].end)
+                return true;
         return false;
     }
 };

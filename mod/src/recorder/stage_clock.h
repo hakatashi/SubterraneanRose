@@ -10,7 +10,8 @@ public:
     // nothing is known about what happened since the last call. Returns true if this can be another stage than before.
     bool Update(int32_t stage, int32_t frame, bool loaded, bool dropped) {
         const bool restarted = dropped || !loaded || frame <= 0 || frame < frame_;
-        if (restarted) stage_ = stage;
+        if (restarted)
+            stage_ = stage;
         frame_ = frame;
         settled_ = stage == stage_;
         return restarted;

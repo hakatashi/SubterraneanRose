@@ -25,8 +25,8 @@ constexpr uintptr_t kScore = 0x4a56e4, kPower = 0x4a56e8, kCharacter = 0x4a5710,
                     kPieces = 0x4a571c, kDifficulty = 0x4a5720, kStage = 0x4a5728, kFrame = 0x4a5734,
                     kContinues = 0x4a573c, kGraze = 0x4a5754, kNextMode = 0x4c37d8, kRandom = 0x4c2f00,
                     kDevice = 0x4c3288;
-constexpr uintptr_t kGame = 0x4a8e88, kPauseMenu = 0x4a8eb0, kPlayer = 0x4a8eb4, kReplay = 0x4a8eb8, kScoreFile = 0x4a8ebc,
-                    kTitleMenu = 0x4a8ecc, kBomb = 0x4a8d64;
+constexpr uintptr_t kGame = 0x4a8e88, kPauseMenu = 0x4a8eb0, kPlayer = 0x4a8eb4, kReplay = 0x4a8eb8,
+                    kScoreFile = 0x4a8ebc, kTitleMenu = 0x4a8ecc, kBomb = 0x4a8d64;
 constexpr uint16_t kSeed = 0x1234;
 
 template <typename T = int32_t>
@@ -44,9 +44,9 @@ struct Step {
 std::vector<Step> g_steps;
 size_t g_at;
 FILE *g_log, *g_trace;
-int g_tick;                       // How many times the game has read the keyboard.
+int g_tick;                        // How many times the game has read the keyboard.
 int g_key, g_keyUntil, g_nextKey;  // A key is held for some ticks, and the next one has to wait.
-bool g_chosen;                    // The step has made its choice, and waits for the menu to close.
+bool g_chosen;                     // The step has made its choice, and waits for the menu to close.
 bool g_saved;
 int g_wait;
 
@@ -74,7 +74,8 @@ void Next() {
 }
 
 void Press(int key) {
-    if (g_tick < g_nextKey) return;
+    if (g_tick < g_nextKey)
+        return;
     g_key = key;
     g_keyUntil = g_tick + 3;
     g_nextKey = g_tick + 14;
@@ -86,7 +87,8 @@ bool Choose(int cursor, int wanted, int forward = VK_DOWN) {
         Press(forward);
         return false;
     }
-    if (g_tick < g_nextKey) return false;
+    if (g_tick < g_nextKey)
+        return false;
     Press('Z');
     return true;
 }
@@ -94,20 +96,27 @@ bool Choose(int cursor, int wanted, int forward = VK_DOWN) {
 // From the title to the start of a stage. The screens keep their last cursor, so it is always read.
 void DriveTitle(const Step& step) {
     const uintptr_t menu = Ptr(kTitleMenu);
-    if (!menu) return;
+    if (!menu)
+        return;
     enum { kTitle = 1, kDifficultyScreen = 5, kCharacterScreen, kShotScreen, kStageScreen, kReplayScreen = 11 };
     const int screen = Get(menu + 0x1c), phase = Get(menu + 0x20), cursor = Get(menu + 0x24);
     if (screen == kReplayScreen && phase == 4) {  // Which stage of the replay.
         Press('Z');
         return;
     }
-    if (phase != 2) return;  // Still moving.
+    if (phase != 2)
+        return;  // Still moving.
     const bool practice = step.name == "practice";
-    if (screen == kTitle) Choose(cursor, practice ? 2 : step.name == "replay" ? 3 : 0);
-    if (screen == kDifficultyScreen) Choose(cursor, 1);
-    if (screen == kCharacterScreen) Choose(cursor, 0, VK_RIGHT);
-    if (screen == kShotScreen) Choose(cursor, 0);
-    if (screen == kReplayScreen) Choose(cursor, 0);
+    if (screen == kTitle)
+        Choose(cursor, practice ? 2 : step.name == "replay" ? 3 : 0);
+    if (screen == kDifficultyScreen)
+        Choose(cursor, 1);
+    if (screen == kCharacterScreen)
+        Choose(cursor, 0, VK_RIGHT);
+    if (screen == kShotScreen)
+        Choose(cursor, 0);
+    if (screen == kReplayScreen)
+        Choose(cursor, 0);
     if (screen == kStageScreen) {
         const int stage = step.Number(0) - 1;
         const int shot = Get(kShot) + Get(kCharacter) * 3;
@@ -122,35 +131,47 @@ void WriteSeed() { *reinterpret_cast<volatile uint16_t*>(kRandom) = kSeed; }
 void DriveMenu(const Step& step, int state, int cursor) {
     // The game may replace the replay that it records between two reads of the keyboard. Then the check in
     // OnGetKeyboardState never sees that there is none, so the seed is written before that too.
-    if (g_chosen && (step.Is("continue") || step.Is("retry"))) WriteSeed();
+    if (g_chosen && (step.Is("continue") || step.Is("retry")))
+        WriteSeed();
     if (step.name == "pause" && (state == 5 || state == 7)) {  // "Are you sure?"
         Choose(cursor, 0);
         return;
     }
     if (g_chosen) {
-        if (!state || !Ptr(kGame)) Next();
+        if (!state || !Ptr(kGame))
+            Next();
         return;
     }
     const bool save = step.Is("save");
     if (step.name == "pause") {
-        if (!state) Press(VK_ESCAPE);
-        if (state == 3) g_chosen = Choose(cursor, step.Is("title") ? 1 : step.Is("retry") ? 3 : 0);
+        if (!state)
+            Press(VK_ESCAPE);
+        if (state == 3)
+            g_chosen = Choose(cursor, step.Is("title") ? 1 : step.Is("retry") ? 3 : 0);
         return;
     }
     // Messages and questions that come before the menu.
-    if (state == 0xc || state == 0x12 || state == 0x14 || state == 0x19) Press('Z');
+    if (state == 0xc || state == 0x12 || state == 0x14 || state == 0x19)
+        Press('Z');
     const bool clear = step.name == "clear";
     if (state == (clear ? 0x16 : 0xe)) {
         if (save && g_saved) {
             Next();
             return;
         }
-        const int item = clear ? (step.Is("title") ? 0 : save ? 1 : 2)
-                               : (step.Is("continue") ? 0 : step.Is("title") ? 1 : save ? 2 : 3);
-        if (Choose(cursor, item)) g_chosen = !save;
+        const int item = clear ? (step.Is("title") ? 0
+                                  : save           ? 1
+                                                   : 2)
+                               : (step.Is("continue") ? 0
+                                  : step.Is("title")  ? 1
+                                  : save              ? 2
+                                                      : 3);
+        if (Choose(cursor, item))
+            g_chosen = !save;
     }
-    if (state == (clear ? 0x17 : 0x10)) Press(g_saved ? 'X' : 'Z');  // The list of replays.
-    if (state == (clear ? 0x18 : 0x11)) {                           // The name.
+    if (state == (clear ? 0x17 : 0x10))
+        Press(g_saved ? 'X' : 'Z');        // The list of replays.
+    if (state == (clear ? 0x18 : 0x11)) {  // The name.
         Press('Z');
         g_saved = true;
     }
@@ -177,23 +198,28 @@ void Write(uintptr_t at, const std::vector<uint8_t>& bytes) {
 }
 
 void Drive() {
-    if (g_at >= g_steps.size()) return;
+    if (g_at >= g_steps.size())
+        return;
     const Step& step = g_steps[g_at];
-    if (!g_wait++) Say("start", step.text);
+    if (!g_wait++)
+        Say("start", step.text);
     if (step.name == "god" || step.name == "mortal") {
         for (Patch& p : g_patches) {
             const auto code = reinterpret_cast<const uint8_t*>(p.at);
-            if (p.original.empty()) p.original.assign(code, code + p.god.size());
+            if (p.original.empty())
+                p.original.assign(code, code + p.god.size());
             Write(p.at, step.name == "god" ? p.god : p.original);
         }
         Next();
         return;
     }
     if (step.name == "close" || step.name == "kill") {
-        if (g_wait < 120) return;
+        if (g_wait < 120)
+            return;
         SayRecorder();
         Next();
-        if (step.name == "kill") TerminateProcess(GetCurrentProcess(), 9);
+        if (step.name == "kill")
+            TerminateProcess(GetCurrentProcess(), 9);
         EnumThreadWindows(GetCurrentThreadId(), CloseOne, 0);
         return;
     }
@@ -201,14 +227,19 @@ void Drive() {
     const int state = menu ? Get(menu + 4) : 0;
     const bool playing = Ptr(kGame) && Ptr(kPlayer) && Get(kFrame) > 0;
     if (step.name == "start" || step.name == "practice" || step.name == "replay") {
-        if (playing) Next();
-        else DriveTitle(step);
+        if (playing)
+            Next();
+        else
+            DriveTitle(step);
     } else if (step.name == "until") {
-        if (playing && Get(kStage) == step.Number(0) && Get(kFrame) >= step.Number(1)) Next();
+        if (playing && Get(kStage) == step.Number(0) && Get(kFrame) >= step.Number(1))
+            Next();
     } else if (step.name == "ending") {
-        if (Get(kNextMode) == 15) Next();
+        if (Get(kNextMode) == 15)
+            Next();
     } else if (step.name == "replay-end") {
-        if (playing && state) Next();
+        if (playing && state)
+            Next();
     } else {
         DriveMenu(step, state, menu ? Get(menu + 0x38) : 0);
     }
@@ -225,7 +256,8 @@ HRESULT WINAPI SkipDrawIndexedUp(void*, DWORD, UINT, UINT, UINT, const void*, DW
 void SkipDrawing() {
     static bool done;
     const uintptr_t device = Ptr(kDevice);
-    if (done || !device) return;
+    if (done || !device)
+        return;
     done = true;
     void** const table = *reinterpret_cast<void***>(device);
     const std::pair<int, void*> skipped[] = {{43, reinterpret_cast<void*>(&SkipClear)},
@@ -247,7 +279,8 @@ void Trace() {
     static bool first = true;
     const uintptr_t player = Ptr(kPlayer), bomb = Ptr(kBomb);
     const int s = Get(kStage), f = Get(kFrame);
-    if (!Ptr(kGame) || !player || !bomb || f <= 0 || (s == stage && f == frame)) return;
+    if (!Ptr(kGame) || !player || !bomb || f <= 0 || (s == stage && f == frame))
+        return;
     const bool restart = first || s != stage || f < frame;
     const int now[5] = {Get(player + 0x928), Get(bomb + 0x3c), Get(kLives), Get(kPieces), Get(kContinues)};
     static const char* const kNames[5] = {"player", "bombing", "lives", "life_pieces", "continues"};
@@ -255,7 +288,8 @@ void Trace() {
     if (sample || memcmp(now, last, sizeof(now))) {
         fprintf(g_trace, "f\t%d\t%d\t%d\n", g_tick, s, f);
         for (int i = 0; i < 5; i++)
-            if (restart || now[i] != last[i]) fprintf(g_trace, "%s\t%d\n", kNames[i], now[i]);
+            if (restart || now[i] != last[i])
+                fprintf(g_trace, "%s\t%d\n", kNames[i], now[i]);
         if (sample)
             fprintf(g_trace, "sample\t%d\t%d\t%d\t%.3f\t%.3f\t%u\n", Get(kScore), Get(kGraze), Get(kPower),
                     Get<float>(player + 0x87c), Get<float>(player + 0x880), Get<uint16_t>(kRandom));
@@ -272,20 +306,25 @@ BOOL WINAPI OnGetKeyboardState(PBYTE keys) {
     memset(keys, 0, 256);
     g_tick++;
     // Until the game has stored the seed in the replay that it records.
-    if (!Ptr(kReplay)) WriteSeed();
-    if (!g_draw) SkipDrawing();
+    if (!Ptr(kReplay))
+        WriteSeed();
+    if (!g_draw)
+        SkipDrawing();
     Trace();
     Drive();
-    if (g_tick < g_keyUntil) keys[g_key] = 0x80;
+    if (g_tick < g_keyUntil)
+        keys[g_key] = 0x80;
     // Shoot all the time, and release the key now and then to go through the dialogues.
     const uintptr_t menu = Ptr(kPauseMenu);
-    if (Ptr(kGame) && menu && !Get(menu + 4) && g_tick >= g_keyUntil && Get(kFrame) % 200 < 197) keys['Z'] = 0x80;
+    if (Ptr(kGame) && menu && !Get(menu + 4) && g_tick >= g_keyUntil && Get(kFrame) % 200 < 197)
+        keys['Z'] = 0x80;
     return TRUE;
 }
 
 BOOL WINAPI OnQueryPerformanceCounter(LARGE_INTEGER* out) {
     const BOOL ok = g_queryPerformanceCounter(out);
-    out->QuadPart = g_counterStart + static_cast<LONGLONG>(static_cast<double>(out->QuadPart - g_counterStart) * g_speed);
+    out->QuadPart =
+        g_counterStart + static_cast<LONGLONG>(static_cast<double>(out->QuadPart - g_counterStart) * g_speed);
     return ok;
 }
 
@@ -301,9 +340,11 @@ F Replace(const char* name, F with) {
         auto names = reinterpret_cast<IMAGE_THUNK_DATA*>(base + dll->OriginalFirstThunk);
         auto functions = reinterpret_cast<IMAGE_THUNK_DATA*>(base + dll->FirstThunk);
         for (; names->u1.AddressOfData; names++, functions++) {
-            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal))
+                continue;
             const auto entry = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
-            if (strcmp(reinterpret_cast<const char*>(entry->Name), name)) continue;
+            if (strcmp(reinterpret_cast<const char*>(entry->Name), name))
+                continue;
             const F old = reinterpret_cast<F>(functions->u1.Function);
             DWORD protect;
             VirtualProtect(functions, sizeof(*functions), PAGE_READWRITE, &protect);
@@ -325,7 +366,8 @@ std::vector<std::string> Split(const std::string& text, char by) {
     std::vector<std::string> parts;
     for (size_t from = 0; from <= text.size();) {
         const size_t to = std::min(text.find(by, from), text.size());
-        if (to > from) parts.push_back(text.substr(from, to - from));
+        if (to > from)
+            parts.push_back(text.substr(from, to - from));
         from = to + 1;
     }
     return parts;
@@ -341,26 +383,33 @@ bool Start() {
     const std::string out = Variable("THROSE_SCENARIO_OUT"), speed = Variable("THROSE_SCENARIO_SPEED");
     for (const std::string& text : Split(Variable("THROSE_SCENARIO"), ' ')) {
         std::vector<std::string> parts = Split(text, ':');
-        if (parts.empty()) return false;
+        if (parts.empty())
+            return false;
         const std::string name = parts[0];
         parts.erase(parts.begin());
         g_steps.push_back({name, text, parts});
     }
-    if (!IsSupported() || g_steps.empty()) return false;
+    if (!IsSupported() || g_steps.empty())
+        return false;
     g_log = fopen((out + "\\driver.log").c_str(), "wb");
     g_trace = fopen((out + "\\trace.log").c_str(), "wb");
-    if (!g_log || !g_trace) return false;
-    fputs("throse-log\t1\t{\"mod\":\"scenario-driver\",\"game\":\"th11\","
-          "\"sample\":[\"score\",\"graze\",\"power\",\"x\",\"y\",\"random\"]}\n", g_trace);
+    if (!g_log || !g_trace)
+        return false;
+    fputs(
+        "throse-log\t1\t{\"mod\":\"scenario-driver\",\"game\":\"th11\","
+        "\"sample\":[\"score\",\"graze\",\"power\",\"x\",\"y\",\"random\"]}\n",
+        g_trace);
 
     g_draw = Variable("THROSE_SCENARIO_DRAW") == "1";
-    if (!speed.empty()) g_speed = atof(speed.c_str());
+    if (!speed.empty())
+        g_speed = atof(speed.c_str());
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     g_counterStart = now.QuadPart;
     g_queryPerformanceCounter = Replace("QueryPerformanceCounter", &OnQueryPerformanceCounter);
     g_timeGetTime = Replace("timeGetTime", &OnTimeGetTime);
-    if (g_timeGetTime) g_timeStart = g_timeGetTime();
+    if (g_timeGetTime)
+        g_timeStart = g_timeGetTime();
     g_getKeyboardState = Replace("GetKeyboardState", &OnGetKeyboardState);
     return g_queryPerformanceCounter && g_timeGetTime && g_getKeyboardState && g_speed > 0;
 }
@@ -368,7 +417,8 @@ bool Start() {
 
 // Returning FALSE makes the launcher report the failure and stop the game.
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
-    if (reason != DLL_PROCESS_ATTACH) return TRUE;
+    if (reason != DLL_PROCESS_ATTACH)
+        return TRUE;
     DisableThreadLibraryCalls(inst);
     return Start();
 }

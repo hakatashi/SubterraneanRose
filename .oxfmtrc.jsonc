@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  // Oxfmt would also format Markdown, JSON and others.
+  "ignorePatterns": ["**/*.*", "!**/*.ts", "!**/*.tsx"]
+}

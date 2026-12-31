@@ -37,7 +37,8 @@ void ReadEclFiles(uintptr_t enemies, bool again, Frame& f) {
             e.known = base && ReadEcl(reinterpret_cast<const uint8_t*>(base), g_memory.Readable(base), e.index);
         }
         f.ecl[i].loaded = e.base != 0;
-        if (e.known) f.ecl[i].layout = e.index.layout;
+        if (e.known)
+            f.ecl[i].layout = e.index.layout;
     }
 }
 
@@ -45,9 +46,11 @@ std::optional<Location> Locate(uintptr_t instruction) {
     std::optional<Location> best;
     for (int i = 0; i < kEclFiles; i++) {
         const uintptr_t base = g_ecl[i].base;
-        if (!g_ecl[i].known || instruction < base || instruction - base > 0x100000) continue;
+        if (!g_ecl[i].known || instruction < base || instruction - base > 0x100000)
+            continue;
         const uint32_t offset = instruction - base;
-        if (!best || offset < best->offset) best = {i, offset};
+        if (!best || offset < best->offset)
+            best = {i, offset};
     }
     return best;
 }
@@ -57,13 +60,16 @@ Boss ReadBoss(uintptr_t enemy) {
     b.present = true;
     b.at = Locate(g_memory.Pointer(enemy + 0xc));
     b.hp = g_memory.Get(enemy + 0x252c);
-    if (const Value flags = g_memory.Get(enemy + 0x25bc)) b.timed_out = *flags >> 20 & 1;
+    if (const Value flags = g_memory.Get(enemy + 0x25bc))
+        b.timed_out = *flags >> 20 & 1;
     // The game uses the first of these entries that has a health to reach and a time limit.
     for (int i = 0; i < 8; i++) {
         const Value hp = g_memory.Get(enemy + 0x25d0 + 0x10 * i), limit = g_memory.Get(enemy + 0x25d4 + 0x10 * i);
-        if (hp.value_or(-1) < 0 || limit.value_or(0) < 1) continue;
+        if (hp.value_or(-1) < 0 || limit.value_or(0) < 1)
+            continue;
         b.timed = true;
-        if (const Value elapsed = g_memory.Get(enemy + 0x1194)) b.time_left = *limit - *elapsed;
+        if (const Value elapsed = g_memory.Get(enemy + 0x1194))
+            b.time_left = *limit - *elapsed;
         break;
     }
     return b;
@@ -71,13 +77,15 @@ Boss ReadBoss(uintptr_t enemy) {
 
 void ReadEnemies(uintptr_t enemies, Frame& f) {
     for (int i = 0; i < kBossSlots; i++)
-        if (const uintptr_t boss = g_memory.Pointer(enemies + 0x1c + 4 * i)) f.boss[i] = ReadBoss(boss);
+        if (const uintptr_t boss = g_memory.Pointer(enemies + 0x1c + 4 * i))
+            f.boss[i] = ReadBoss(boss);
     // The stage is led by an invisible enemy, which runs one of the main procedures.
     uintptr_t node = g_memory.Pointer(enemies + 0x68);
     for (int n = 0; node && n < kMaxEnemies; n++, node = g_memory.Pointer(node + 4)) {
         const uintptr_t enemy = g_memory.Pointer(node);
         const std::optional<Location> at = enemy ? Locate(g_memory.Pointer(enemy + 0xc)) : std::nullopt;
-        if (!at || !g_ecl[at->file].index.InMain(at->offset)) continue;
+        if (!at || !g_ecl[at->file].index.InMain(at->offset))
+            continue;
         f.main = at;
         f.main_time = g_memory.Get<float>(enemy + 8);
         break;
@@ -101,7 +109,8 @@ void ReadTh11(Frame& f) {
     f.playing = game && player && enemies && f.stage_frame > 0 && g_clock.settled() && !demo;
     const bool again = !g_playing || restarted || f.stage_frame <= 1;
     g_playing = f.playing;
-    if (!f.playing) return;
+    if (!f.playing)
+        return;
 
     f.practice = f.flags.value_or(0) & kPracticeFlag;
     f.difficulty = m.Get(kDifficulty);
@@ -119,13 +128,15 @@ void ReadTh11(Frame& f) {
     f.player = m.Get(player + 0x928);
     f.x = m.Get<float>(player + 0x87c);
     f.y = m.Get<float>(player + 0x880);
-    if (const uintptr_t bomb = m.Pointer(kBomb)) f.bombing = m.Get(bomb + 0x3c);
+    if (const uintptr_t bomb = m.Pointer(kBomb))
+        f.bombing = m.Get(bomb + 0x3c);
     f.lives = m.Get(kLives);
     f.life_pieces = m.Get(kPieces);
     f.continues = m.Get(kContinues);
     f.keys = m.Get(kKeys);
     if (const uintptr_t gui = m.Pointer(kGui))
-        if (const auto message = m.Get<uintptr_t>(gui + 0x4438)) f.msg = *message != 0;
+        if (const auto message = m.Get<uintptr_t>(gui + 0x4438))
+            f.msg = *message != 0;
     if (const uintptr_t menu = m.Pointer(kPauseMenu)) {
         f.menu = m.Get(menu + 4);
         f.menu_item = m.Get(menu + 0x38);
