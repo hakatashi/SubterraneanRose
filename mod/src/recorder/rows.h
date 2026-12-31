@@ -16,6 +16,8 @@ public:
 private:
     void Row(const char* format, ...) __attribute__((format(gnu_printf, 2, 3)));
     void Changed(const char* name, const Value& now, const Value& before);
+    // Returns true if there was a miss or a bomb.
+    bool Judge(const Frame& f);
     void Sample(const Frame& f);
 
     Frame last_;

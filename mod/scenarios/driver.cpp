@@ -18,6 +18,8 @@
 #include <utility>
 #include <vector>
 
+#include "../src/recorder/stage_clock.h"
+
 namespace {
 // th11 ver 1.00a, which is always loaded at 0x400000. See appendix A.3 of docs/design.md.
 constexpr DWORD kTimeDateStamp = 0x489526fa;
@@ -49,6 +51,8 @@ int g_key, g_keyUntil, g_nextKey;  // A key is held for some ticks, and the next
 bool g_chosen;                     // The step has made its choice, and waits for the menu to close.
 bool g_saved;
 int g_wait;
+int g_shot;  // 0 to 2 are the shots of Reimu, 3 to 5 those of Marisa.
+StageClock g_clock;
 
 decltype(&GetKeyboardState) g_getKeyboardState;
 decltype(&QueryPerformanceCounter) g_queryPerformanceCounter;
@@ -93,12 +97,40 @@ bool Choose(int cursor, int wanted, int forward = VK_DOWN) {
     return true;
 }
 
+enum TitleScreen {
+    kTitle = 1,
+    kDifficultyScreen = 5,
+    kCharacterScreen,
+    kShotScreen,
+    kStageScreen,
+    kReplayScreen = 11,
+    kNameScreen = 14,
+    kSaveScreen
+};
+
+// Through the ending and the screens after it, until the title takes input.
+void DriveToTitle() {
+    const uintptr_t menu = Ptr(kTitleMenu);
+    if (!menu) {
+        Press('Z');
+        return;
+    }
+    if (Get(menu + 0x20) != 2)
+        return;  // Still moving.
+    const int screen = Get(menu + 0x1c);
+    if (screen == kTitle)
+        Next();
+    if (screen == kNameScreen)
+        Press('Z');  // Fills the name, after which the cursor is at the end.
+    if (screen == kSaveScreen)
+        Press('X');
+}
+
 // From the title to the start of a stage. The screens keep their last cursor, so it is always read.
 void DriveTitle(const Step& step) {
     const uintptr_t menu = Ptr(kTitleMenu);
     if (!menu)
         return;
-    enum { kTitle = 1, kDifficultyScreen = 5, kCharacterScreen, kShotScreen, kStageScreen, kReplayScreen = 11 };
     const int screen = Get(menu + 0x1c), phase = Get(menu + 0x20), cursor = Get(menu + 0x24);
     if (screen == kReplayScreen && phase == 4) {  // Which stage of the replay.
         Press('Z');
@@ -112,9 +144,9 @@ void DriveTitle(const Step& step) {
     if (screen == kDifficultyScreen)
         Choose(cursor, 1);
     if (screen == kCharacterScreen)
-        Choose(cursor, 0, VK_RIGHT);
+        Choose(cursor, g_shot / 3, VK_RIGHT);
     if (screen == kShotScreen)
-        Choose(cursor, 0);
+        Choose(cursor, g_shot % 3);
     if (screen == kReplayScreen)
         Choose(cursor, 0);
     if (screen == kStageScreen) {
@@ -197,6 +229,30 @@ void Write(uintptr_t at, const std::vector<uint8_t>& bytes) {
     VirtualProtect(p, bytes.size(), old, &old);
 }
 
+// Holds the key until `wanted` bombs have been used. Without a pause, the next one follows as early as possible.
+void DriveBomb(int wanted) {
+    static int count, state, time;
+    const uintptr_t bomb = Ptr(kBomb);
+    if (!bomb)
+        return;
+    if (g_wait == 1)
+        count = state = time = 0;
+    const int now = Get(bomb + 0x3c), elapsed = Get(bomb + 0x18);
+    if (now && (!state || elapsed < time))
+        count++;
+    state = now;
+    time = elapsed;
+    if (count >= wanted) {
+        Next();
+        return;
+    }
+    g_key = 'X';
+    g_keyUntil = g_tick + 1;
+}
+
+// What the C runtime of a game may do after a crash: the process seems to end in the normal way.
+LONG CALLBACK ExitAfterCrash(EXCEPTION_POINTERS*) { ExitProcess(3); }
+
 void Drive() {
     if (g_at >= g_steps.size())
         return;
@@ -213,13 +269,22 @@ void Drive() {
         Next();
         return;
     }
-    if (step.name == "close" || step.name == "kill") {
+    if (step.name == "shot") {
+        g_shot = step.Number(0);
+        Next();
+        return;
+    }
+    if (step.name == "close" || step.name == "kill" || step.name == "crash") {
         if (g_wait < 120)
             return;
         SayRecorder();
         Next();
         if (step.name == "kill")
             TerminateProcess(GetCurrentProcess(), 9);
+        if (step.name == "crash") {
+            AddVectoredExceptionHandler(0, ExitAfterCrash);
+            RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
+        }
         EnumThreadWindows(GetCurrentThreadId(), CloseOne, 0);
         return;
     }
@@ -232,8 +297,14 @@ void Drive() {
         else
             DriveTitle(step);
     } else if (step.name == "until") {
-        if (playing && Get(kStage) == step.Number(0) && Get(kFrame) >= step.Number(1))
+        // At the end of a stage, the number of the stage goes ahead of that of the frame.
+        if (playing && g_clock.settled() && Get(kStage) == step.Number(0) && Get(kFrame) >= step.Number(1))
             Next();
+    } else if (step.name == "bomb") {
+        if (playing)
+            DriveBomb(step.Number(0));
+    } else if (step.name == "title") {
+        DriveToTitle();
     } else if (step.name == "ending") {
         if (Get(kNextMode) == 15)
             Next();
@@ -311,6 +382,7 @@ BOOL WINAPI OnGetKeyboardState(PBYTE keys) {
     if (!g_draw)
         SkipDrawing();
     Trace();
+    g_clock.Update(Get(kStage), Get(kFrame), Ptr(kGame) != 0);
     Drive();
     if (g_tick < g_keyUntil)
         keys[g_key] = 0x80;

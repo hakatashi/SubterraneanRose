@@ -26,22 +26,48 @@ from test_event_format import read_log  # The strict reader of the format.
 SHA256 = {"th11.exe": "2978b17f6184d100d249d4311348dd30c5c32ec75c014b667a525b797d3d8813"}
 MAX_STARTS = 4
 CRASH = "exit 0xc0000005"
-KILLED = "exit 0x9"
+EXITS = {"close": "exit 0x0", "kill": "exit 0x9", "crash": "exit 0x3"}
+UNFINISHED = ("kill", "crash")  # Steps after which the log has no end.
 
 # Each scenario is a list of sessions. A session is one start of the game. If there are two,
 # the second plays back the replay that the first one saved.
 SCENARIOS = {
-    "full": ["god start ending close"],
+    "full": ["god start ending title start until:1:300 pause:title close"],
     "practice": ["god practice:1 clear:title close"],
     "replay": ["start over:save over:title close", "replay replay-end close"],
     "replay-practice": ["god practice:1 clear:save clear:title close", "god replay replay-end close"],
     "gameover": ["start over:title close"],
-    "retry": ["start until:1:600 pause:retry until:1:900 pause:title close"],
+    "practice-gameover": ["practice:1 clear:retry until:1:300 pause:title close"],
+    "retry": ["start until:1:600 pause:retry until:1:900 over:retry until:1:300 pause:title close"],
     "continue": ["start over:continue until:1:600 pause:title close"],
-    "continue-stage2": ["god start until:2:300 mortal over:continue until:2:600 pause:title close"],
+    "continue-stage2": [
+        "god start until:2:300 mortal over:continue until:2:600 pause:retry until:1:300 pause:title close"
+    ],
+    "bomb-replay": ["practice:2 until:2:300 bomb:3 clear:save clear:title close", "replay replay-end close"],
+    **{f"bomb-{i}": [f"shot:{i} practice:2 until:2:300 bomb:3 until:2:4000 pause:title close"] for i in range(1, 6)},
     "quit": ["start until:1:900 pause:title close"],
     "close": ["start until:1:900 close"],
     "kill": ["start until:1:900 kill"],
+    "crash": ["start until:1:900 crash"],
+}
+
+# The runs in the logs of each session: the kind, how it ended, and what was chosen in the menu.
+RUNS = {
+    "full": [["full clear -", "full title title"]],
+    "practice": [["practice clear title"]],
+    "replay": [["full gameover title"], ["replay gameover -"]],
+    "replay-practice": [["practice clear title"], ["replay unknown -"]],
+    "gameover": [["full gameover title"]],
+    "practice-gameover": [["practice gameover retry", "practice title title"]],
+    "retry": [["full retry retry", "full gameover retry", "full title title"]],
+    "continue": [["full gameover continue", "full title title"]],
+    "continue-stage2": [["full gameover continue", "continued retry retry", "full title title"]],
+    "bomb-replay": [["practice gameover title"], ["replay gameover -"]],
+    **{f"bomb-{i}": [["practice title title"]] for i in range(1, 6)},
+    "quit": [["full title title"]],
+    "close": [["full exit -"]],
+    "kill": [["full - -"]],
+    "crash": [["full - -"]],
 }
 
 
@@ -95,7 +121,7 @@ def play(config, build, steps, out, replay, options):
     for source, target in mounts.items():
         command += ["-v", f"{source}:{target}:ro"]
     # The recorder writes to the file once per second of real time, so at a high speed a kill would lose most of the run.
-    speed = min(options.speed, 1) if steps.endswith("kill") else options.speed
+    speed = min(options.speed, 1) if steps.endswith(UNFINISHED) else options.speed
     command += [
         "-v",
         f"{out}:/out",
@@ -123,8 +149,8 @@ def play(config, build, steps, out, replay, options):
     return (out / "run.log").read_text(errors="replace")
 
 
-def check(out, steps, printed):
-    """Return the problems of one session."""
+def check(out, steps, printed, runs):
+    """Return the problems of one session. `runs` is a list of RUNS."""
     log = out / "driver.log"
     rows = [line.split("\t") for line in log.read_text().splitlines()] if log.exists() else []
     done = [r[2] for r in rows if r[1] == "done"]
@@ -132,8 +158,7 @@ def check(out, steps, printed):
     problems = []
     if done != steps:
         problems.append(f"stopped at step {steps[min(len(done), len(steps) - 1)]}")
-    expected = KILLED if steps[-1] == "kill" else "exit 0x0"
-    if expected not in printed.splitlines():
+    if EXITS[steps[-1]] not in printed.splitlines():
         problems.append(f"the game did not end as expected: {' '.join(printed.split()) or 'nothing printed'}")
     if ["recorder", "loaded"] not in [r[1:] for r in rows]:
         problems.append("the recorder was not running at the end")
@@ -146,13 +171,35 @@ def check(out, steps, printed):
     logs = records(out)[1:]
     if not logs:
         problems.append("the recorder wrote no log")
+    readable = True
     for path in logs:
         read = read_log(path.read_bytes())
         if read["status"] != "ok" or read["skipped"]:
             problems.append(f"{path.name} is not a valid event log: {read}")
-        elif (read["end"] is None) != (steps[-1] == "kill"):
-            problems.append(f"{path.name} ends with {read['end']}")
+            readable = False
+    if not readable:
+        return problems
+    found = [describe(path.read_bytes()) for path in logs]
+    if [run for run, _, _ in found] != runs:
+        problems.append(f"the runs are {[run for run, _, _ in found]}, not {runs}")
+    before = None
+    for run, run_id, previous in found:
+        if previous != before:
+            problems.append(f"{run_id} continues {previous}, not {before}")
+        before = run_id if run.endswith(" continue") else None
+    bombs = sum(int(s.split(":")[1]) for s in steps if s.startswith("bomb:"))
+    recorded = sum(path.read_bytes().count(b"\nbomb\t") for path in logs)
+    if bombs != recorded and "replay" not in steps:
+        problems.append(f"{recorded} bombs were recorded, not {bombs}")
     return problems
+
+
+def describe(log):
+    """Return the run of a log as in RUNS, its ID, and the ID of the run before a continue."""
+    first, *lines = log.decode("utf-8", "replace").split("\n")
+    header = json.loads(first.split("\t")[2])
+    last = {"end": "-", "choice": "-"} | dict(line.split("\t")[:2] for line in lines if "\t" in line)
+    return f"{header['kind']} {last['end']} {last['choice']}", header["run"], header.get("previous")
 
 
 def records(session):
@@ -174,9 +221,9 @@ def compare_sessions(a, b, mode):
 
 
 def run_turn(config, build, folder, sessions, options, slots):
-    """Play all sessions of a scenario once. Return the problems and the notes."""
+    """Play all sessions once, each with the runs that are expected. Return the problems and the notes."""
     notes, replay = [], None
-    for i, steps in enumerate(sessions, 1):
+    for i, (steps, runs) in enumerate(sessions, 1):
         out = folder / str(i)
         # th11 sometimes crashes on Wine while it reads its data, with or without our DLLs.
         for start in range(1, MAX_STARTS + 1):
@@ -188,7 +235,7 @@ def run_turn(config, build, folder, sessions, options, slots):
                 break
             notes.append(f"{folder.name}/{i}: crashed before the first stage, started again")
             shutil.move(out, out.with_name(f"{i}-crash{start}"))
-        problems = check(out, steps, printed)
+        problems = check(out, steps, printed, runs)
         if problems:
             return [f"{folder.name}/{i}: {p}" for p in problems], notes
         replay = out / "replay"
@@ -199,13 +246,14 @@ def run_scenario(config, build, folder, options, slots):
     """Play a scenario twice, and compare. Return the problems, the notes and the time."""
     begun = time.time()
     sessions = SCENARIOS[folder.name]
+    expected = list(zip(sessions, RUNS[folder.name], strict=True))
     first, second = folder / "1", folder / "2"
     with ThreadPoolExecutor(2) as pool:
-        turns = list(pool.map(lambda t: run_turn(config, build, t, sessions, options, slots), (first, second)))
+        turns = list(pool.map(lambda t: run_turn(config, build, t, expected, options, slots), (first, second)))
     problems, notes = turns[0][0] + turns[1][0], turns[0][1] + turns[1][1]
     if not problems:
         for i, steps in enumerate(sessions, 1):
-            mode = "killed" if steps.endswith("kill") else "same"
+            mode = "killed" if steps.endswith(UNFINISHED) else "same"
             problems += compare_sessions(first / str(i), second / str(i), mode)
         if len(sessions) == 2:
             for turn in (first, second):

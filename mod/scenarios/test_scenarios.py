@@ -19,7 +19,8 @@ def log(*rows, run_id="a", kind="full"):
 
 GOOD, CRASH = "exit 0x0\n", "exit 0xc0000005\n"
 FINISHED = (SAMPLES / "continue-in-place.log").read_bytes()  # Ends with an "end" row.
-UNFINISHED = (SAMPLES / "crashed.log").read_bytes()
+RUN = run.describe(FINISHED)[0]
+UNFINISHED = (SAMPLES / "crashed.log").read_bytes().replace(b"\nbomb\t", b"\nother\t")  # No step uses a bomb.
 PLAY = ["f 10 1 1", "lives 2", "sample 0 5049660", "f 19 1 10", "sample 5 5049660", "f 25 1 16", "bomb power=20>0"]
 
 
@@ -81,7 +82,7 @@ class CompareTest(unittest.TestCase):
 
 
 class CheckTest(unittest.TestCase):
-    def check(self, steps, done, printed, starts=(), recorder="loaded", logs=(FINISHED,)):
+    def check(self, steps, done, printed, starts=(), recorder="loaded", logs=(FINISHED,), runs=(RUN,)):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
             (out / "driver.log").write_text("".join(f"1\tdone\t{s}\n" for s in done) + f"1\trecorder\t{recorder}\n")
@@ -91,11 +92,13 @@ class CheckTest(unittest.TestCase):
             (out / "throse/runs").mkdir()
             for i, data in enumerate(logs):
                 (out / f"throse/runs/{i}.log").write_bytes(data)
-            return run.check(out, steps, printed)
+            return run.check(out, steps, printed, list(runs))
 
     def test_good(self):
         self.assertEqual(self.check("start close", ["start", "close"], "exit 0x0\n"), [])
-        self.assertEqual(self.check("start kill", ["start", "kill"], "exit 0x9\n", logs=[UNFINISHED]), [])
+        self.assertEqual(
+            self.check("start kill", ["start", "kill"], "exit 0x9\n", logs=[UNFINISHED], runs=["full - -"]), []
+        )
 
     def test_bad(self):
         self.assertTrue(self.check("start close", ["start"], "exit 0x0\n"))
@@ -108,11 +111,32 @@ class CheckTest(unittest.TestCase):
         for logs in ((), (UNFINISHED,), (FINISHED, b""), (FINISHED + b"f 1\n",)):
             with self.subTest(logs):
                 self.assertTrue(self.check("start close", ["start", "close"], "exit 0x0\n", logs=logs))
-        self.assertTrue(self.check("start kill", ["start", "kill"], "exit 0x9\n"))
+        self.assertTrue(self.check("start kill", ["start", "kill"], "exit 0x9\n", runs=["full - -"]))
+
+    def test_runs(self):
+        def check(steps, runs, *logs):
+            return self.check(steps, steps.split(), "exit 0x0\n", logs=logs, runs=runs)
+
+        over = log("credit_end 1 gameover", "choice continue", "end gameover")
+        header = (HEADER % ("b", "continued")).replace('"game"', '"previous":"a","game"')
+        after = header.encode() + b"credit_end\t1\ttitle\nchoice\ttitle\nend\ttitle\n"
+        runs = ["full gameover continue", "continued title title"]
+        with mock.patch.object(run, "read_log", lambda _: {"status": "ok", "skipped": 0}):
+            self.assertEqual(check("start close", runs, over, after), [])
+            self.assertTrue(check("start close", runs, over))
+            self.assertTrue(check("start close", runs, over, after.replace(b'"a"', b'"c"')))
+            self.assertTrue(check("start close", runs[1:], after))
+            self.assertTrue(check("start bomb:2 close", runs, over, after + b"bomb\ta=1\n"))
+            self.assertEqual(check("start bomb:1 close", runs, over, after + b"bomb\ta=1\n"), [])
+
+    def test_every_scenario_has_runs(self):
+        self.assertEqual(run.SCENARIOS.keys(), run.RUNS.keys())
+        for name, sessions in run.SCENARIOS.items():
+            self.assertEqual(len(sessions), len(run.RUNS[name]))
 
     def test_nothing_ran(self):
         with tempfile.TemporaryDirectory() as folder:
-            self.assertIn("the loader did not run", run.check(Path(folder), "start close", ""))
+            self.assertIn("the loader did not run", run.check(Path(folder), "start close", "", []))
 
 
 class CrashTest(unittest.TestCase):
@@ -133,7 +157,7 @@ class CrashTest(unittest.TestCase):
             return printed
 
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(run, "play", play):
-            return run.run_turn({}, None, Path(folder), ["start close"], None, threading.Semaphore(1))
+            return run.run_turn({}, None, Path(folder), [("start close", [RUN])], None, threading.Semaphore(1))
 
     def test_a_crash_while_loading_is_tried_again_and_shown(self):
         problems, notes = self.turn(([], CRASH), ([], CRASH), (PLAY, GOOD))

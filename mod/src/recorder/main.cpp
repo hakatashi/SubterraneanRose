@@ -31,13 +31,27 @@ Ring<Frame, 4096> g_ring;  // More than a minute at 60 frames per second.
 Writer* g_writer;          // Never deleted, because the writer thread may use it until the process ends.
 std::atomic<bool> g_writing;
 int64_t g_tick, g_frequency;
-bool g_dropped;
+bool g_dropped, g_missed_end;
+std::atomic<bool> g_crashed;  // There was a serious error, and no frame since.
+
+// The C runtime of a game may end the process with ExitProcess after a crash, which looks like a normal end.
+// This also sees errors that the game handles by itself. After those, the next frame comes.
+LONG CALLBACK NoteCrash(EXCEPTION_POINTERS* e) {
+    if ((e->ExceptionRecord->ExceptionCode & 0xF0000000) == 0xC0000000)
+        g_crashed = true;
+    return EXCEPTION_CONTINUE_SEARCH;
+}
 
 void Capture() {
     g_tick++;
     Frame* const f = g_ring.Next();
     if (!f) {
+        // The reader has to see every frame, and the writer has to know if this was the end of a run.
+        static Frame lost;
+        lost = {};
+        g_game->read(lost);
         g_dropped = true;
+        g_missed_end |= lost.leaving;
         return;
     }
     LARGE_INTEGER now;
@@ -46,12 +60,14 @@ void Capture() {
     f->tick = g_tick;
     f->clock = now.QuadPart / g_frequency * 1000 + now.QuadPart % g_frequency * 1000 / g_frequency;
     f->dropped = g_dropped;
-    g_dropped = false;
+    f->missed_end = g_missed_end;
+    g_dropped = g_missed_end = false;
     g_game->read(*f);
     g_ring.Push();
 }
 
 HRESULT WINAPI OnPresent(void* self, const RECT* from, const RECT* to, HWND window, const void* dirty) {
+    g_crashed = false;
     if (g_frames < kHealthyFrames && ++g_frames == kHealthyFrames)
         g_healthy();
 #ifdef THROSE_MEASURE
@@ -109,7 +125,11 @@ void ProcessExit() {
     if (!g_writer || g_writing)
         return;
     Drain(false);
-    g_writer->Finish();
+    // Without the last row, the log tells that the game has crashed.
+    if (g_crashed)
+        g_writer->Flush(true);
+    else
+        g_writer->Finish("exit");
 #ifdef THROSE_MEASURE
     WriteMeasurement();
 #endif
@@ -161,6 +181,7 @@ extern "C" __declspec(dllexport) int32_t __cdecl throse_start(const ThroseHost* 
     if (!t)
         return kThroseFailed;
     CloseHandle(t);
+    AddVectoredExceptionHandler(0, NoteCrash);  // Not before, because a DLL that is unloaded must not leave it behind.
     return kThroseRunning;
 }
 

@@ -6,10 +6,10 @@
 // The number of the frame starts again only with the new one.
 class StageClock {
 public:
-    // `loaded` is false outside of a stage. `dropped` means that frames before this one were not seen, so that
-    // nothing is known about what happened since the last call. Returns true if this can be another stage than before.
-    bool Update(int32_t stage, int32_t frame, bool loaded, bool dropped) {
-        const bool restarted = dropped || !loaded || frame <= 0 || frame < frame_;
+    // Has to see every frame. `loaded` is false outside of a stage.
+    // Returns true if this can be another stage than before.
+    bool Update(int32_t stage, int32_t frame, bool loaded) {
+        const bool restarted = !loaded || frame <= 0 || frame < frame_;
         if (restarted)
             stage_ = stage;
         frame_ = frame;

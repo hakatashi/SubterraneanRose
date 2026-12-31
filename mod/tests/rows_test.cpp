@@ -14,6 +14,7 @@
 #include "../src/recorder/ecl.h"
 #include "../src/recorder/ring.h"
 #include "../src/recorder/rows.h"
+#include "../src/recorder/runs.h"
 #include "../src/recorder/stage_clock.h"
 #include "../src/recorder/writer.h"
 
@@ -209,17 +210,138 @@ void TestDropped() {
 
 void TestStageClock() {
     StageClock c;
-    c.Update(0, 0, false, false);
-    c.Update(1, 1, true, false);
-    c.Update(1, 0, true, false);
-    c.Update(1, 1, true, false);
-    Check(c.settled() && !c.Update(1, 2, true, false) && c.settled(), "a stage goes on");
-    c.Update(2, 2, true, false);
+    c.Update(0, 0, false);
+    c.Update(1, 1, true);
+    c.Update(1, 0, true);
+    c.Update(1, 1, true);
+    Check(c.settled() && !c.Update(1, 2, true) && c.settled(), "a stage goes on");
+    c.Update(2, 2, true);
     Check(!c.settled(), "the number of the stage is ahead");
-    c.Update(2, 0, true, false);
-    c.Update(2, 1, true, false);
+    c.Update(2, 0, true);
+    c.Update(2, 1, true);
     Check(c.settled(), "the next stage has started");
-    Check(c.Update(3, 5000, true, true) && c.settled(), "in the middle of another stage after frames were dropped");
+}
+
+void TestMissAndBomb() {
+    const std::string sample = "sample\t0\t5000000\t0\t0\t80\t0.000\t400.000\n";
+    std::string ignored;
+    Rows rows;
+    Frame f = FirstFrame();
+    f.power = 80;
+    f.bomb_time = 0;
+    f.stage_frame = 11;
+    rows.Add(f, ignored);
+    Advance(f);
+    f.player = 4;
+    CheckRows(rows, f, "f\t601\t1\t12\nplayer\t4\n", "a hit is not a miss yet");
+    Advance(f);
+    f.player = 2;
+    f.lives = 1;
+    CheckRows(
+        rows, f,
+        ("f\t602\t1\t13\nplayer\t2\nlives\t1\nmiss\tplayer=4>2\tlives=2>1\tpower=80\tbombing=0\n" + sample).c_str(),
+        "a miss, with a sample");
+    Advance(f);
+    CheckRows(rows, f, "", "a miss is written once");
+    Advance(f);
+    f.player = 1;
+    f.bombing = 1;
+    f.bomb_time = 1;
+    f.power = 60;
+    const std::string sample60 = "sample\t0\t5000000\t0\t0\t60\t0.000\t400.000\n";
+    CheckRows(
+        rows, f,
+        ("f\t604\t1\t15\nplayer\t1\nbombing\t1\nbomb\tplayer=2>1\tbombing=0>1\ttime=0>1\tpower=80>60\n" + sample60)
+            .c_str(),
+        "a bomb");
+    Advance(f);
+    f.bomb_time = 2;
+    CheckRows(rows, f, "", "a bomb is written once");
+    Advance(f);
+    f.bomb_time = 1;
+    CheckRows(rows, f, ("f\t606\t1\t17\nbomb\tplayer=1\tbombing=1\ttime=2>1\tpower=60\n" + sample60).c_str(),
+              "the next bomb follows without a break");
+}
+
+void Menu(Frame& f, Screen screen, Choice choice = Choice::kNone) {
+    f.tick++;
+    f.menu = f.menu.value_or(0) + 1;
+    f.screen = screen;
+    f.choice = choice;
+}
+
+// The rows of the tracker for a whole run. The first frame has already been given to Begin.
+void TestRuns() {
+    const auto track = [](std::vector<Frame> frames, bool expected_over, const char* expected, const char* what) {
+        RunTracker run;
+        run.Begin(frames[0]);
+        std::string out;
+        bool over = false, left = false;
+        for (const Frame& f : frames) {
+            left |= run.Left(f);
+            if (left || over)
+                break;
+            over = run.Add(f, out);
+        }
+        run.End("unknown", out);
+        Check((over || left) == expected_over && out == expected, what);
+        if (out != expected)
+            printf("---- expected\n%s---- got\n%s", expected, out.c_str());
+    };
+    Frame first = FirstFrame(), late = first;
+    late.stage_frame = 900;
+    Frame loading = late;
+    loading.playing = false;
+    Frame title = loading;
+    title.title = true;
+    Frame next = first;
+    next.stage = 2;
+
+    Frame retry = late, to_title = late;
+    Menu(retry, Screen::kNone, Choice::kRetry);
+    Menu(to_title, Screen::kNone, Choice::kTitle);
+    track({first, late, retry, retry, loading}, true, "credit_end\t1\tretry\nchoice\tretry\nend\tretry\n", "a retry");
+    track({first, late, retry, first}, true, "credit_end\t1\tretry\nchoice\tretry\nend\tretry\n",
+          "a retry of which the loading was not seen");
+    track({first, late, to_title, title}, true, "credit_end\t1\ttitle\nchoice\ttitle\nend\ttitle\n", "to the title");
+    track({first, late, title}, true, "credit_end\t1\tunknown\nend\tunknown\n", "to the title without a menu");
+    track({first, late, first}, true, "credit_end\t1\tunknown\nend\tunknown\n", "a restart without a menu");
+
+    Frame dead = late, over = late;
+    dead.lives = -1;
+    over.lives = -1;
+    Menu(over, Screen::kGameOver);
+    Frame go_on = over, give_up = over;
+    Menu(go_on, Screen::kGameOver, Choice::kContinue);
+    Menu(give_up, Screen::kGameOver, Choice::kTitle);
+    track({first, late, dead, over, go_on, loading}, true, "credit_end\t1\tgameover\nchoice\tcontinue\nend\tgameover\n",
+          "a continue");
+    track({first, late, dead, over, give_up, title}, true, "credit_end\t1\tgameover\nchoice\ttitle\nend\tgameover\n",
+          "a game over");
+    track({first, late, dead}, false, "credit_end\t1\tgameover\nend\tgameover\n",
+          "a game over is known before the menu");
+
+    Frame clear = late, ending = loading;
+    Menu(clear, Screen::kClear);
+    Frame again = clear;
+    Menu(again, Screen::kClear, Choice::kRetry);
+    ending.ending = true;
+    track({first, late, clear, again, loading}, true, "credit_end\t1\tclear\nchoice\tretry\nend\tclear\n",
+          "a clear in practice mode");
+    track({first, late, ending}, true, "credit_end\t1\tclear\nend\tclear\n", "the ending");
+
+    Frame settled = next, twice = next;
+    settled.stage_frame = 30;
+    twice.stage_frame = 500;
+    track({first, late, loading, next, settled, loading, next, twice}, false, "credit_end\t1\tunknown\nend\tunknown\n",
+          "the frames of the next stage may start again");
+    track({first, late, next, settled, next, settled, next}, true, "credit_end\t1\tunknown\nend\tunknown\n",
+          "but only once");
+    track({next, twice, first}, true, "credit_end\t1\tunknown\nend\tunknown\n", "an earlier stage is another run");
+    track({first, late, clear, next}, true, "credit_end\t1\tclear\nend\tclear\n", "nothing follows a clear");
+    Frame replay = late;
+    Menu(replay, Screen::kReplayOver);
+    track({first, late, replay}, false, "credit_end\t1\tunknown\nend\tunknown\n", "the end of a replay");
 }
 
 void Put(std::vector<uint8_t>& to, size_t at, uint32_t value, int size) {
@@ -317,8 +439,18 @@ std::vector<std::string> TakeFiles(const std::wstring& folder) {
     return files;
 }
 
-// What happens to the frames that are left when the process ends.
-void TestProcessExit() {
+std::string HeaderValue(const std::string& log, const char* key) {
+    const std::string start = std::string("\"") + key + "\":\"";
+    const size_t at = log.find(start), from = at + start.size();
+    return at == std::string::npos ? "" : log.substr(from, log.find('"', from) - from);
+}
+
+bool EndsWith(const std::string& s, const std::string& end) {
+    return s.size() >= end.size() && s.substr(s.size() - end.size()) == end;
+}
+
+// How the frames are divided into files.
+void TestWriter() {
     wchar_t temp[MAX_PATH];
     GetTempPathW(MAX_PATH, temp);
     const std::wstring folder = temp + (L"throse_rows_test_" + std::to_wstring(GetCurrentProcessId()));
@@ -329,29 +461,109 @@ void TestProcessExit() {
     game.id = "th11";
     game.vpatch = L"none.dll";
     game.thprac_hook = reinterpret_cast<uintptr_t>(&code);
-    const auto ends = [](const std::string& s) { return s.size() > 12 && s.substr(s.size() - 12) == "end\tunknown\n"; };
-    const Frame first = FirstFrame();
-    {
-        Writer writer(game, folder, "{}");
-        writer.Add(first, false);
-        writer.Finish();
-        Check(TakeFiles(folder).empty(), "no run begins while the process ends");
-    }
-    Writer writer(game, folder, "{}");
-    writer.Add(first);
+    Frame first = FirstFrame();
+    first.first_stage = true;
     Frame f = first;
     Advance(f);
     f.lives = 1;
-    writer.Add(f, false);
     Frame title = f;
     title.playing = false;
     title.title = true;
-    writer.Add(title, false);
-    writer.Add(first, false);
-    writer.Finish();
-    const std::vector<std::string> files = TakeFiles(folder);
-    Check(files.size() == 1 && files[0].find("\nlives\t1\n") != std::string::npos && ends(files[0]),
-          "the current run is completed, and the next one does not begin");
+    {
+        Writer writer(game, folder, "{}");
+        writer.Add(first, false);
+        writer.Finish("exit");
+        Check(TakeFiles(folder).empty(), "no run begins while the process ends");
+    }
+    {
+        Writer writer(game, folder, "{}");
+        writer.Add(first);
+        writer.Add(f, false);
+        writer.Add(title, false);
+        writer.Add(first, false);
+        writer.Finish("exit");
+        const std::vector<std::string> files = TakeFiles(folder);
+        Check(files.size() == 1 && files[0].find("\nlives\t1\n") != std::string::npos &&
+                  EndsWith(files[0], "end\tunknown\n"),
+              "the current run is completed, and the next one does not begin");
+    }
+    {
+        Writer writer(game, folder, "{}");
+        writer.Add(first);
+        writer.Add(f);
+        writer.Finish("exit");
+        writer.Finish("exit");
+        const std::vector<std::string> files = TakeFiles(folder);
+        Check(files.size() == 1 && EndsWith(files[0], "\ncredit_end\t1\texit\nend\texit\n"), "the game is closed");
+    }
+    // The files have IDs that begin with the time, so a short wait puts them in order.
+    const auto play_and_continue = [&](Writer& writer, Frame at) {
+        writer.Add(at);
+        at.stage_frame = 900;
+        at.lives = -1;
+        Menu(at, Screen::kGameOver, Choice::kContinue);
+        writer.Add(at);
+        Sleep(20);
+    };
+    {
+        Writer writer(game, folder, "{}");
+        writer.Add(first);
+        Sleep(20);
+        Frame replay = f;
+        replay.replay = true;
+        writer.Add(replay);
+        writer.Finish("exit");
+        const std::vector<std::string> files = TakeFiles(folder);
+        Check(files.size() == 2 && HeaderValue(files[1], "kind") == "replay", "a replay is another run");
+    }
+    Frame second = first;
+    second.stage = 2;
+    second.first_stage = false;
+    Frame loading = first;
+    loading.playing = false;
+    {
+        Writer writer(game, folder, "{}");
+        play_and_continue(writer, first);
+        writer.Add(loading);
+        play_and_continue(writer, first);
+        writer.Add(title);
+        play_and_continue(writer, second);
+        play_and_continue(writer, second);
+        writer.Finish("exit");
+        const std::vector<std::string> files = TakeFiles(folder);
+        Check(files.size() == 4, "a continue begins a new file");
+        if (files.size() == 4) {
+            Check(HeaderValue(files[1], "previous") == HeaderValue(files[0], "run") &&
+                      HeaderValue(files[1], "kind") == "full" &&
+                      EndsWith(files[0], "choice\tcontinue\nend\tgameover\n"),
+                  "after a continue in the first stage");
+            Check(HeaderValue(files[2], "previous").empty(), "nothing was continued after the title");
+            Check(HeaderValue(files[3], "previous") == HeaderValue(files[2], "run") &&
+                      HeaderValue(files[3], "kind") == "continued",
+                  "after a continue in a later stage");
+        }
+    }
+    {
+        Writer writer(game, folder, "{}");
+        writer.Add(first);
+        Sleep(20);
+        Frame later = second;
+        later.stage_frame = 700;
+        later.continues = 1;
+        later.dropped = later.missed_end = true;
+        writer.Add(later);
+        writer.Finish("exit");
+        const std::vector<std::string> files = TakeFiles(folder);
+        Check(files.size() == 2 && EndsWith(files[0], "end\tunknown\n") && HeaderValue(files[1], "previous").empty() &&
+                  HeaderValue(files[1], "kind") == "continued",
+              "a run ended while frames were lost");
+        Writer other(game, folder, "{}");
+        other.Add(first);
+        later.missed_end = false;
+        other.Add(later);
+        other.Finish("exit");
+        Check(TakeFiles(folder).size() == 1, "frames were lost, but the run went on");
+    }
     RemoveDirectoryW(folder.c_str());
 }
 
@@ -383,6 +595,8 @@ int wmain(int argc, wchar_t** argv) {
     TestStageClock();
     TestEcl();
     TestRing();
-    TestProcessExit();
+    TestMissAndBomb();
+    TestRuns();
+    TestWriter();
     return g_failed ? 1 : 0;
 }

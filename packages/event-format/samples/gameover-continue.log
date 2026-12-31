@@ -34,7 +34,7 @@ player	4
 f	2764	1	2165
 player	1
 bombing	1
-bomb	player=4>1	bombing=0>1	power=60>40
+bomb	player=4>1	bombing=0>1	time=0>1	power=60>40
 sample	90544	5000000	0	15	40	-20.000	390.000
 boss_hp	0	5010
 timer	0	2335
@@ -44,8 +44,8 @@ bombing	0
 f	2906	1	2307
 player	2
 lives	0
-miss	player=4>2	lives=1>0	power=40>0	bombing=0
-sample	91000	5000000	0	15	0	-20.000	390.000
+miss	player=4>2	lives=1>0	power=40	bombing=0
+sample	91000	5000000	0	15	40	-20.000	390.000
 boss_hp	0	4800
 timer	0	2193
 f	2950	1	2351

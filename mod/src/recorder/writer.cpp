@@ -82,6 +82,12 @@ Writer::Writer(const Game& game, std::wstring folder, std::string loader)
 void Writer::Begin(const Frame& f) {
     active_ = true;
     replay_ = f.replay;
+    run_.Begin(f);
+    id_.clear();
+    // The game counts continues only after the first stage. If the choice was not seen, the count still tells it.
+    const bool halfway = continued_ ? !f.first_stage : f.continues.value_or(0) > 0;
+    const std::string previous = std::move(previous_);
+    ForgetContinue();
     const std::string id = NewRunId();
     if (id.empty())
         return;
@@ -92,10 +98,13 @@ void Writer::Begin(const Frame& f) {
     if (file == INVALID_HANDLE_VALUE)
         return;
     file_ = file;
+    id_ = id;
     rows_ = std::make_unique<Rows>();
-    text_ = "throse-log\t1\t{\"run\":\"" + id + "\",\"kind\":\"" +
+    text_ = "throse-log\t1\t{\"run\":\"" + id + "\"," + (previous.empty() ? "" : "\"previous\":\"" + previous + "\",") +
+            "\"kind\":\"" +
             (f.replay     ? "replay"
              : f.practice ? "practice"
+             : halfway    ? "continued"
                           : "full") +
             "\",\"game\":\"" + game_.id + "\",\"exe\":\"" + Hex(game_.sha256) +
             "\",\"mod\":\"" THROSE_VERSION "\",\"loader\":" + loader_ + ",\"tools\":[" + Tools(game_) +
@@ -109,15 +118,27 @@ void Writer::Begin(const Frame& f) {
 }
 
 void Writer::Add(const Frame& f, bool may_begin) {
-    // For now, a file lasts until the title screen. Retries and continues will start a new one (issue #15).
-    if (active_ && f.playing && f.replay != replay_)
-        Finish();
+    // Other runs may have come and gone in the lost frames, so nothing is known about the one before this.
+    if (f.missed_end) {
+        Finish("unknown");
+        ForgetContinue();
+    }
+    if (active_ && f.playing && (f.replay != replay_ || run_.Left(f)))
+        Finish("unknown");
     if (!active_ && f.playing && may_begin)
         Begin(f);
     if (file_)
         rows_->Add(f, text_);
-    if (active_ && !f.playing && f.title)
-        Finish();
+    if (active_) {
+        std::string text;
+        const bool over = run_.Add(f, text);
+        if (file_)
+            text_ += text;
+        if (over)
+            Finish("unknown");
+    }
+    if (f.title)
+        ForgetContinue();
 }
 
 void Writer::Flush(bool now) {
@@ -135,13 +156,23 @@ void Writer::Flush(bool now) {
         Close();
 }
 
-void Writer::Finish() {
+void Writer::Finish(const char* reason) {
+    if (!active_)
+        return;
     if (file_) {
-        text_ += "end\tunknown\n";
+        run_.End(reason, text_);
         Flush(true);
         Close();
     }
     active_ = false;
+    continued_ = run_.continued();
+    if (continued_)
+        previous_ = id_;
+}
+
+void Writer::ForgetContinue() {
+    continued_ = false;
+    previous_.clear();
 }
 
 void Writer::Close() {

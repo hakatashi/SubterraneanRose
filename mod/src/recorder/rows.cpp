@@ -21,6 +21,11 @@ std::string Text(const std::optional<float>& v) {
 std::string Text(const std::optional<Location>& v) {
     return v ? std::to_string(v->file) + "\t" + std::to_string(v->offset) : "-\t-";
 }
+
+// For the rows "miss" and "bomb".
+std::string Change(const char* name, const Value& before, const Value& now) {
+    return std::string("\t") + name + "=" + (now == before ? "" : Text(before) + ">") + Text(now);
+}
 }  // namespace
 
 void Rows::Row(const char* format, ...) {
@@ -40,6 +45,25 @@ void Rows::Row(const char* format, ...) {
 void Rows::Changed(const char* name, const Value& now, const Value& before) {
     if (full_ || now != before)
         Row("%s\t%s", name, Text(now).c_str());
+}
+
+bool Rows::Judge(const Frame& f) {
+    constexpr int kMissed = 2;  // The value of `player`, set only when a life is lost.
+    const Frame& p = last_;
+    if (first_)
+        return false;
+    const bool miss = f.player == kMissed && p.player != kMissed;
+    // The game may start the next bomb in the frame in which the last one ends, but the time always starts again.
+    const bool bomb = f.bombing.value_or(0) &&
+                      (!p.bombing.value_or(0) || (f.bomb_time && p.bomb_time && *f.bomb_time < *p.bomb_time));
+    const std::string player = Change("player", p.player, f.player), power = Change("power", p.power, f.power),
+                      bombing = Change("bombing", p.bombing, f.bombing);
+    if (miss)
+        Row("miss%s%s%s%s", player.c_str(), Change("lives", p.lives, f.lives).c_str(), power.c_str(), bombing.c_str());
+    if (bomb)
+        Row("bomb%s%s%s%s", player.c_str(), bombing.c_str(), Change("time", p.bomb_time, f.bomb_time).c_str(),
+            power.c_str());
+    return miss || bomb;
 }
 
 void Rows::Sample(const Frame& f) {
@@ -127,8 +151,9 @@ void Rows::Add(const Frame& f, std::string& out) {
         Row("clock\t%" PRId64, f.clock - clock_start_);
         clock_last_ = f.clock;
     }
+    const bool judged = Judge(f);
     // Compared by tens, so that a sample is not lost with a skipped frame.
-    if (full_ || f.stage_frame / kSampleInterval != p.stage_frame / kSampleInterval)
+    if (full_ || judged || f.stage_frame / kSampleInterval != p.stage_frame / kSampleInterval)
         Sample(f);
 
     last_ = f;

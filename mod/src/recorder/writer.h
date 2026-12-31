@@ -6,6 +6,7 @@
 
 #include "game.h"
 #include "rows.h"
+#include "runs.h"
 
 // Turns the frames into one file for each run. Never used on the game thread, except when the process ends.
 class Writer {
@@ -19,12 +20,13 @@ public:
     // Hands the rows to Windows, if the last time was long enough ago. What Windows has is not lost if the game
     // crashes.
     void Flush(bool now = false);
-    // Ends the run, if there is one.
-    void Finish();
+    // Ends the run, if there is one. `reason` is used if nothing better is known.
+    void Finish(const char* reason);
 
 private:
     void Begin(const Frame& frame);
     void Close();
+    void ForgetContinue();
 
     const Game& game_;
     const std::wstring folder_;
@@ -32,6 +34,10 @@ private:
 
     bool active_ = false;  // In a run, even if its file could not be written.
     bool replay_ = false;
+    RunTracker run_;
+    std::string id_;        // Of the current or the last run. Empty if it has no file.
+    std::string previous_;  // Of the run that the player has continued, until the next one begins.
+    bool continued_ = false;
     void* file_ = nullptr;
     std::unique_ptr<Rows> rows_;
     std::string text_;

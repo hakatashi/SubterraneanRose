@@ -7,12 +7,13 @@
 namespace {
 constexpr uintptr_t kScore = 0x4a56e4, kPower = 0x4a56e8, kPiv = 0x4a56f0, kSignal = 0x4a56f4, kCharacter = 0x4a5710,
                     kShot = 0x4a5714, kLives = 0x4a5718, kPieces = 0x4a571c, kDifficulty = 0x4a5720, kStage = 0x4a5728,
-                    kStageFrame = 0x4a5734, kContinues = 0x4a573c, kPowerMax = 0x4a5748, kPowerUnit = 0x4a574c,
-                    kGraze = 0x4a5754, kFlags = 0x4a5758, kMode = 0x4c37d8, kKeys = 0x4c93c0;
+                    kFirstStage = 0x4a572c, kStageFrame = 0x4a5734, kContinues = 0x4a573c, kPowerMax = 0x4a5748,
+                    kPowerUnit = 0x4a574c, kGraze = 0x4a5754, kFlags = 0x4a5758, kMode = 0x4c37d8, kKeys = 0x4c93c0;
 constexpr uintptr_t kBomb = 0x4a8d64, kSpell = 0x4a8d6c, kEnemies = 0x4a8d7c, kGui = 0x4a8d84, kGameThread = 0x4a8e88,
                     kPauseMenu = 0x4a8eb0, kPlayer = 0x4a8eb4;
 constexpr int kPracticeFlag = 0x10, kDemoFlag = 0x20;  // The demo is played when nobody touches the title screen.
-constexpr int kTitleMode = 4;
+// The next screen. 7 is a stage, 12 the next stage.
+enum Mode { kTitleMode = 4, kRetryMode = 10, kReplayAgainMode = 11, kContinueMode = 14, kEndingMode = 15 };
 constexpr int kMaxEnemies = 4096;
 
 Memory g_memory;
@@ -75,6 +76,25 @@ Boss ReadBoss(uintptr_t enemy) {
     return b;
 }
 
+// The states of the pause menu, which is also used after the play. A choice is kept for about 12 frames while the menu
+// closes. The next screen is only seen for one frame, so it is not used for this.
+void ReadMenu(Frame& f) {
+    const int state = f.menu.value_or(0), item = f.menu_item.value_or(-1);
+    const bool clear = f.menu_clear.value_or(0) != 0;
+    if (state == 2)
+        f.screen = Screen::kReplayOver;
+    if (state >= 0xc)
+        f.screen = clear ? Screen::kClear : Screen::kGameOver;
+    if (state == 4)  // Item 0 goes on, and 2 (saving the replay) becomes 1.
+        f.choice = item == 1 ? Choice::kTitle : item == 3 ? Choice::kRetry : Choice::kNone;
+    if (state == 0x13)  // After a clear of Extra, the first item starts again.
+        f.choice = item == 0   ? (clear ? Choice::kRetry : Choice::kContinue)
+                   : item == 3 ? Choice::kRetry
+                               : Choice::kTitle;
+    if (state == 0x1a)  // Practice mode.
+        f.choice = item == 2 ? Choice::kRetry : Choice::kTitle;
+}
+
 void ReadEnemies(uintptr_t enemies, Frame& f) {
     for (int i = 0; i < kBossSlots; i++)
         if (const uintptr_t boss = g_memory.Pointer(enemies + 0x1c + 4 * i))
@@ -98,13 +118,15 @@ void ReadTh11(Frame& f) {
     m.NewFrame();
     f.mode = m.Get(kMode);
     f.title = f.mode == kTitleMode;
+    f.ending = f.mode == kEndingMode;
+    f.leaving = f.title || f.ending || f.mode == kRetryMode || f.mode == kReplayAgainMode || f.mode == kContinueMode;
     f.flags = m.Get(kFlags);
     f.stage = m.Get(kStage).value_or(0);
     f.stage_frame = m.Get(kStageFrame).value_or(0);
     const uintptr_t game = m.Pointer(kGameThread), player = m.Pointer(kPlayer), enemies = m.Pointer(kEnemies);
     f.replay = game && m.Get(game + 0x74) == 1;
     const bool demo = f.replay && (f.flags.value_or(0) & kDemoFlag);
-    const bool restarted = g_clock.Update(f.stage, f.stage_frame, game != 0, f.dropped);
+    const bool restarted = g_clock.Update(f.stage, f.stage_frame, game != 0);
     // While a stage is loaded, its frame is 0, and the values differ from run to run.
     f.playing = game && player && enemies && f.stage_frame > 0 && g_clock.settled() && !demo;
     const bool again = !g_playing || restarted || f.stage_frame <= 1;
@@ -113,6 +135,7 @@ void ReadTh11(Frame& f) {
         return;
 
     f.practice = f.flags.value_or(0) & kPracticeFlag;
+    f.first_stage = m.Get(kFirstStage) == f.stage;
     f.difficulty = m.Get(kDifficulty);
     f.character = m.Get(kCharacter);
     f.shot = m.Get(kShot);
@@ -128,8 +151,10 @@ void ReadTh11(Frame& f) {
     f.player = m.Get(player + 0x928);
     f.x = m.Get<float>(player + 0x87c);
     f.y = m.Get<float>(player + 0x880);
-    if (const uintptr_t bomb = m.Pointer(kBomb))
+    if (const uintptr_t bomb = m.Pointer(kBomb)) {
         f.bombing = m.Get(bomb + 0x3c);
+        f.bomb_time = m.Get(bomb + 0x18);
+    }
     f.lives = m.Get(kLives);
     f.life_pieces = m.Get(kPieces);
     f.continues = m.Get(kContinues);
@@ -141,6 +166,7 @@ void ReadTh11(Frame& f) {
         f.menu = m.Get(menu + 4);
         f.menu_item = m.Get(menu + 0x38);
         f.menu_clear = m.Get(menu + 0x1f4);
+        ReadMenu(f);
     }
     f.score = m.Get(kScore);
     f.piv = m.Get(kPiv);
