@@ -32,6 +32,7 @@ export function testEnv(db: DatabaseSync, overrides: Partial<Env> = {}): Env {
     MOD_HOST: "mod.test",
     DEVICE_CODE_LIMITER: { limit: async () => ({ success: true }) },
     DEVICE_TOKEN_LIMITER: { limit: async () => ({ success: true }) },
+    RUN_LIMITER: { limit: async () => ({ success: true }) },
     BETTER_AUTH_URL: "https://app.test",
     BETTER_AUTH_SECRET: "only-for-tests-only-for-tests-only-for-tests",
     ALLOWED_EMAILS: "Allowed@example.com, second@example.com",
