@@ -4,12 +4,18 @@
 
 mod ffi;
 mod log;
+mod lost_bombs;
+mod sections;
+mod stage;
 
-use log::{Error, Row};
+use log::{Error, Header, Power, Row};
+use sections::Table;
 use serde::Serialize;
+use stage::{Settings, Stage, StageLog};
 
-/// Version of the definitions. 0 is the provisional analysis, which only counts rows.
-pub const VERSION: u32 = 0;
+/// Version of the definitions. **Raise it with every change of the results**, including those of the section table,
+/// because the stored results are only replaced if it is higher.
+pub const VERSION: u32 = 1;
 
 #[derive(Debug, Serialize)]
 pub struct Analysis {
@@ -21,9 +27,16 @@ pub struct Analysis {
 #[derive(Debug, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Outcome {
-    Ok { summary: Summary, detail: Detail },
+    // Boxed, because it is much larger than the others.
+    Ok(Box<Success>),
     Invalid,
     UnsupportedVersion,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Success {
+    pub summary: Summary,
+    pub detail: Detail,
 }
 
 /// Goes into the database.
@@ -31,34 +44,75 @@ pub enum Outcome {
 pub struct Summary {
     /// Number of rows that could not be read.
     pub skipped: u32,
+    /// How often frames are missing. What happened in them is not counted.
+    pub gaps: u32,
+    pub kind: Option<String>,
     pub credits: u32,
     /// `None` if the game ended abnormally.
     pub end: Option<String>,
-    pub misses: u32,
-    pub bombs: u32,
+    #[serde(flatten)]
+    pub counts: Counts,
     /// The first and the last frame.
     pub frames: Option<[i64; 2]>,
     pub previous: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Counts {
+    pub misses: u32,
+    pub bombs: u32,
+    pub lost_bombs: LostBombs,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct LostBombs {
+    /// The sum over the misses for which it is known.
+    pub known: u32,
+    /// The number of misses for which it is not.
+    pub unknown_misses: u32,
+}
+
+impl Counts {
+    fn miss(&mut self, lost_bombs: Option<u32>) {
+        self.misses += 1;
+        match lost_bombs {
+            Some(n) => self.lost_bombs.known += n,
+            None => self.lost_bombs.unknown_misses += 1,
+        }
+    }
+}
+
 /// Goes into the object storage.
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Serialize)]
 pub struct Detail {
+    /// Version of the section table. `None` if there is none for this game.
+    pub sections_version: Option<u32>,
+    /// The unit of the power below.
+    pub power: Option<Power>,
     /// In the order of play.
     pub stages: Vec<Stage>,
+    pub misses: Vec<Miss>,
 }
 
 #[derive(Debug, Serialize)]
-pub struct Stage {
+pub struct Miss {
+    /// Counts the screen updates since the start of the game.
+    pub tick: i64,
     pub stage: i64,
-    pub frames: [i64; 2],
-    pub misses: u32,
-    pub bombs: u32,
+    /// Within the stage.
+    pub frame: i64,
+    /// `None` if it is not known.
+    pub section: Option<String>,
+    /// Before the miss.
+    pub power: Option<i64>,
+    /// After the miss.
+    pub lives: Option<i64>,
+    pub lost_bombs: Option<u32>,
 }
 
 pub fn analyze(data: &[u8]) -> Analysis {
     let outcome = match run(data) {
-        Ok((summary, detail)) => Outcome::Ok { summary, detail },
+        Ok((summary, detail)) => Outcome::Ok(Box::new(Success { summary, detail })),
         Err(Error::Invalid) => Outcome::Invalid,
         Err(Error::UnsupportedVersion) => Outcome::UnsupportedVersion,
     };
@@ -68,46 +122,91 @@ pub fn analyze(data: &[u8]) -> Analysis {
     }
 }
 
+/// `None` if it is not known.
+fn lost_bombs(header: &Header, miss: &log::Miss) -> Option<u32> {
+    match header.game.as_deref() {
+        Some("th11") => lost_bombs::th11(header.power?, miss),
+        _ => None,
+    }
+}
+
 fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
     let (header, mut rows) = log::read(data)?;
-    let mut summary = Summary {
-        previous: header.previous,
-        ..Summary::default()
+    let table = header.game.as_deref().and_then(Table::of);
+    let settings = Settings {
+        difficulty: header.difficulty,
+        character: header.character,
+        shot: header.shot,
     };
-    let mut stages: Vec<Stage> = Vec::new();
-    for row in &mut rows {
-        match row {
-            Row::Frame { tick, stage } => {
-                summary.frames = Some([summary.frames.map_or(tick, |f| f[0]), tick]);
-                match stages.last_mut() {
-                    Some(last) if last.stage == stage => last.frames[1] = tick,
-                    _ => stages.push(Stage {
-                        stage,
-                        frames: [tick, tick],
-                        misses: 0,
-                        bombs: 0,
-                    }),
-                }
+    let mut summary = Summary::default();
+    let mut stages: Vec<StageLog> = Vec::new();
+    let mut misses: Vec<Miss> = Vec::new();
+    while let Some(row) = rows.next() {
+        if rows.skipped > summary.skipped {
+            summary.skipped = rows.skipped;
+            if let Some(s) = stages.last_mut() {
+                s.damage();
             }
-            Row::Miss => {
-                summary.misses += 1;
-                if let Some(s) = stages.last_mut() {
-                    s.misses += 1;
-                }
+        }
+        if let Row::Frame { tick, stage, frame } = row {
+            summary.frames = Some([summary.frames.map_or(tick, |f| f[0]), tick]);
+            if let Some(s) = stages.last_mut() {
+                s.finish_frame(&mut misses);
             }
-            Row::Bomb => {
-                summary.bombs += 1;
-                if let Some(s) = stages.last_mut() {
-                    s.bombs += 1;
-                }
+            if stages.last().is_none_or(|s| s.stage != stage) {
+                let table = table.as_ref().and_then(|t| t.stage(stage));
+                stages.push(StageLog::new(stage, tick, table));
             }
+            if let Some(s) = stages.last_mut() {
+                s.begin_frame(tick, frame);
+            }
+            continue;
+        }
+        match &row {
             Row::Credit => summary.credits += 1,
-            Row::End(reason) => summary.end = Some(reason.to_owned()),
-            Row::Other => {}
+            Row::End(reason) => summary.end = Some((*reason).to_owned()),
+            Row::Bomb => summary.counts.bombs += 1,
+            Row::Gap => {
+                summary.gaps += 1;
+                // The end of the stage before is missing too, if this is the first frame of a stage.
+                if let [.., before, now] = &mut stages[..]
+                    && now.is_first_frame()
+                {
+                    before.lose_end();
+                }
+            }
+            _ => {}
+        }
+        let Some(s) = stages.last_mut() else { continue };
+        match row {
+            Row::Gap => s.gap(),
+            Row::Rewind => s.rewind(),
+            Row::Ecl { file, layout } => s.tracker.set_layout(file, layout),
+            Row::Main(main) => s.tracker.set_main(main),
+            Row::Boss { slot, boss } => s.tracker.set_boss(slot, boss),
+            Row::Bomb => s.bomb(),
+            Row::Miss(miss) => {
+                // After a gap, the power may be that of long before the miss.
+                let lost = lost_bombs(&header, &miss).filter(|_| !s.after_gap());
+                summary.counts.miss(lost);
+                s.miss(&miss, lost);
+            }
+            _ => {}
         }
     }
     summary.skipped = rows.skipped;
-    Ok((summary, Detail { stages }))
+    if let Some(s) = stages.last_mut() {
+        s.finish_frame(&mut misses);
+    }
+    let detail = Detail {
+        sections_version: table.as_ref().map(|t| t.version),
+        power: header.power,
+        stages: stages.into_iter().map(|s| s.result(settings)).collect(),
+        misses,
+    };
+    summary.kind = header.kind;
+    summary.previous = header.previous;
+    Ok((summary, detail))
 }
 
 #[cfg(test)]
@@ -133,8 +232,9 @@ mod tests {
             let got = result(&fs::read(samples().join(&name)).unwrap());
             let status = want.as_object_mut().unwrap().remove("status").unwrap();
             assert_eq!(got["status"], status, "{name}");
-            if status == "ok" {
-                assert_eq!(got["summary"], want, "{name}");
+            // The samples only say what every reader has to find.
+            for (key, want) in want.as_object().unwrap() {
+                assert_eq!(got["summary"][key], *want, "{name}: {key}");
             }
         }
     }
@@ -153,17 +253,387 @@ mod tests {
         }
     }
 
-    #[test]
-    fn counts_per_stage() {
-        let mut data = fs::read(samples().join("continued.log")).unwrap();
+    /// A log of th11 on Normal with Reimu A, followed by these rows.
+    fn log(rows: &str) -> Vec<u8> {
+        let mut data = fs::read(samples().join("gameover-continue.log")).unwrap();
         data.truncate(data.iter().position(|&b| b == b'\n').unwrap() + 1);
-        data.extend(b"f\t1\t1\t1\nmiss\tlives=2>1\nf\t9\t1\t9\nbomb\tpower=40>20\nf\t10\t2\t1\nmiss\tlives=1>0\n");
+        data.extend(rows.as_bytes());
+        data
+    }
+
+    fn section<'a>(stage: &'a Value, id: &str) -> &'a Value {
+        let all = stage["sections"].as_array().unwrap();
+        all.iter().find(|s| s["id"] == id).unwrap()
+    }
+
+    const STAGE_1: &str = "f\t1\t1\t1\necl\t0\t6bc4608d\necl\t1\t052a4afc\nmain\t0\t68240\t1.000\n";
+
+    #[test]
+    fn tells_zero_not_passed_and_unknown_apart() {
+        let rows = "f\t9\t1\t9\nmiss\tlives=2>1\tpower=45\nf\t20\t1\t20\nmain\t0\t68393\t1.000\nend\ttitle\n";
+        let got = result(&log(&format!("{STAGE_1}{rows}")));
+        let stage = &got["detail"]["stages"][0];
+        assert_eq!(stage["complete"], true);
         assert_eq!(
-            result(&data)["detail"]["stages"],
-            json!([
-                { "stage": 1, "frames": [1, 9], "misses": 1, "bombs": 1 },
-                { "stage": 2, "frames": [10, 10], "misses": 1, "bombs": 0 },
-            ])
+            section(stage, "th11-1-chapter-1"),
+            &json!({
+                "id": "th11-1-chapter-1", "passed": true, "incomplete": false, "misses": 1, "bombs": 0,
+                "lost_bombs": { "known": 2, "unknown_misses": 0 }, "visits": [[1, 19]], "hidden": [],
+            })
         );
+        let second = section(stage, "th11-1-chapter-2");
+        assert_eq!(
+            (&second["passed"], &second["misses"]),
+            (&json!(true), &json!(0))
+        );
+        assert_eq!(section(stage, "th11-1-boss-1")["passed"], false);
+        // It only exists on Hard and Lunatic.
+        let ids = stage["sections"].as_array().unwrap();
+        assert!(ids.iter().all(|s| s["id"] != "th11-1-midboss-3-hl"));
+    }
+
+    #[test]
+    fn does_not_assign_what_it_cannot_know() {
+        let miss = "f\t9\t1\t9\nmiss\tlives=2>1\tpower=20\nf\t90\t1\t90\n";
+        let scripts = "main\t0\t68240\t1.000\n";
+        for (name, start) in [
+            (
+                "another file",
+                "f\t1\t1\t1\necl\t0\t00000000\nmain\t0\t68240\t1.000\n",
+            ),
+            ("no file", "f\t1\t1\t1\nmain\t0\t68240\t1.000\n"),
+            ("no script", "f\t1\t1\t1\necl\t0\t6bc4608d\n"),
+            (
+                "an unreadable row",
+                &format!("f\t1\t1\t1\necl\t0\t6bc4608d\n{scripts}main\t0\n"),
+            ),
+            (
+                "an unreadable boss",
+                &format!("f\t1\t1\t1\necl\t0\t6bc4608d\n{scripts}boss\t0\t-\t-\n"),
+            ),
+        ] {
+            let got = result(&log(&format!("{start}{miss}")));
+            let stage = &got["detail"]["stages"][0];
+            assert_eq!(got["detail"]["misses"][0]["section"], Value::Null, "{name}");
+            assert_eq!(stage["unassigned"]["misses"], 1, "{name}");
+            // The run and the stage still have it.
+            assert_eq!(got["summary"]["misses"], 1, "{name}");
+            assert_eq!(
+                got["summary"]["lost_bombs"],
+                json!({ "known": 1, "unknown_misses": 0 }),
+                "{name}"
+            );
+            assert_eq!(
+                (&stage["misses"], &stage["complete"]),
+                (&json!(1), &json!(false))
+            );
+            assert_eq!(
+                section(stage, "th11-1-boss-1")["passed"],
+                Value::Null,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn does_not_assign_the_time_before_the_script_appears() {
+        let start = STAGE_1.replace("0\t68240\t1.000", "-\t-\t-");
+        let got = result(&log(&format!(
+            "{start}f\t31\t1\t1\nrewind\t30\nmain\t0\t68240\t1.000\nf\t40\t1\t10\nend\ttitle\n"
+        )));
+        let stage = &got["detail"]["stages"][0];
+        assert_eq!(stage["complete"], true);
+        let first = section(stage, "th11-1-chapter-1");
+        assert_eq!(
+            (&first["visits"], &first["incomplete"]),
+            (&json!([[1, 10]]), &json!(false))
+        );
+    }
+
+    #[test]
+    fn does_not_know_the_lost_bombs_of_some_misses() {
+        for (name, rows) in [
+            ("power", "f\t9\t1\t9\nmiss\tlives=2>1\tpower=-\n"),
+            ("lives", "f\t9\t1\t9\nmiss\tlives=2>-\tpower=20\n"),
+            ("no values", "f\t9\t1\t9\nmiss\n"),
+            ("gap", "f\t9\t1\t9\ngap\t2\nmiss\tlives=2>1\tpower=20\n"),
+        ] {
+            let got = result(&log(&format!("{STAGE_1}{rows}")));
+            assert_eq!(
+                (&got["summary"]["misses"], &got["summary"]["lost_bombs"]),
+                (&json!(1), &json!({ "known": 0, "unknown_misses": 1 })),
+                "{name}"
+            );
+            assert_eq!(got["detail"]["misses"][0]["lost_bombs"], Value::Null);
+        }
+    }
+
+    #[test]
+    fn uses_the_power_before_the_miss() {
+        for (power, lost) in [("45", 2), ("39>40", 2), ("40>0", 2), ("19", 0)] {
+            let rows = format!("{STAGE_1}f\t9\t1\t9\nmiss\tlives=2>1\tpower={power}\n");
+            let got = result(&log(&rows));
+            assert_eq!(got["detail"]["misses"][0]["lost_bombs"], lost, "{power}");
+        }
+    }
+
+    #[test]
+    fn counts_other_games_without_sections() {
+        let text = String::from_utf8(log("f\t1\t1\t1\nmiss\tlives=2>1\tpower=20\n")).unwrap();
+        let got = result(text.replacen("\"th11\"", "\"th99\"", 1).as_bytes());
+        let stage = &got["detail"]["stages"][0];
+        assert_eq!(got["detail"]["sections_version"], Value::Null);
+        assert_eq!(
+            (&stage["sections"], &stage["misses"]),
+            (&Value::Null, &json!(1))
+        );
+        assert_eq!(got["summary"]["lost_bombs"]["unknown_misses"], 1);
+    }
+
+    /// The plays in `golden/`, whose results were checked by hand. See its README.
+    fn golden() -> Vec<(String, String)> {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("golden");
+        let mut found: Vec<_> = fs::read_dir(folder)
+            .unwrap()
+            .map(|f| f.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "log"))
+            .map(|p| {
+                let name = p.file_stem().unwrap().to_str().unwrap().to_owned();
+                (name, fs::read_to_string(p).unwrap())
+            })
+            .collect();
+        found.sort();
+        assert!(!found.is_empty());
+        found
+    }
+
+    /// All visits in the order of play: index of the stage, frames, section.
+    fn visits(got: &Value) -> Vec<(usize, [i64; 2], String)> {
+        let mut all = Vec::new();
+        for (i, stage) in got["detail"]["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+        {
+            for s in stage["sections"].as_array().unwrap() {
+                for v in s["visits"].as_array().unwrap() {
+                    let frames = [v[0].as_i64().unwrap(), v[1].as_i64().unwrap()];
+                    all.push((i, frames, s["id"].as_str().unwrap().to_owned()));
+                }
+            }
+        }
+        all.sort();
+        all
+    }
+
+    /// The part of the result that a person can check.
+    fn digest(got: &Value) -> Value {
+        let stages = got["detail"]["stages"].as_array().unwrap();
+        let bombs: serde_json::Map<_, _> = stages
+            .iter()
+            .flat_map(|s| s["sections"].as_array().unwrap())
+            .filter(|s| s["bombs"] != 0)
+            .map(|s| (s["id"].as_str().unwrap().to_owned(), s["bombs"].clone()))
+            .collect();
+        let misses = got["detail"]["misses"].as_array().unwrap().iter();
+        json!({
+            "summary": got["summary"],
+            "misses": misses
+                .map(|m| json!([m["frame"], m["section"], m["power"], m["lives"], m["lost_bombs"]]))
+                .collect::<Vec<_>>(),
+            "bombs": bombs,
+            "sections": visits(got).into_iter().map(|(_, f, id)| json!([id, f[0]])).collect::<Vec<_>>(),
+        })
+    }
+
+    #[test]
+    fn matches_the_plays_checked_by_hand() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("golden/expected.json");
+        let expected: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+        for (name, log) in golden() {
+            let got = result(log.as_bytes());
+            assert_eq!(digest(&got), expected[&name], "{name}");
+            for stage in got["detail"]["stages"].as_array().unwrap() {
+                assert_eq!(stage["complete"], true, "{name}");
+                assert_eq!(stage["unassigned"], json!(Counts::default()), "{name}");
+            }
+        }
+    }
+
+    /// The game tells which spell card is active, so this is independent of the positions in the table.
+    #[test]
+    fn agrees_with_the_spell_cards() {
+        let table: Value = serde_json::from_str(include_str!("../../sections/th11.json")).unwrap();
+        let mut sections = std::collections::BTreeMap::new();
+        for s in table["stages"].as_array().unwrap() {
+            for s in s["sections"].as_array().unwrap() {
+                sections.insert(s["id"].as_str().unwrap(), &s["spells"]);
+            }
+        }
+        for (name, log) in golden() {
+            let header: Value =
+                serde_json::from_str(log.lines().next().unwrap().split('\t').nth(2).unwrap())
+                    .unwrap();
+            let difficulty = ["E", "N", "H", "L", "X"]
+                [usize::try_from(header["difficulty"].as_u64().unwrap()).unwrap()];
+            // Stage index, frame, and the active spell card.
+            let mut spells: Vec<(usize, i64, Option<i64>)> = Vec::new();
+            let (mut index, mut stage, mut frame) = (0, "", 0);
+            for line in log.lines().skip(1) {
+                let c: Vec<_> = line.split('\t').collect();
+                if c[0] == "f" {
+                    if !stage.is_empty() && stage != c[2] {
+                        index += 1;
+                    }
+                    (stage, frame) = (c[2], c[3].parse().unwrap());
+                } else if c[0] == "spell" {
+                    let active = c[2].parse::<i64>().unwrap() & 1 == 1;
+                    spells.push((index, frame, active.then(|| c[1].parse().unwrap())));
+                }
+            }
+            let mut checked = 0;
+            for (i, [from, to], id) in visits(&result(log.as_bytes())) {
+                let want = sections[id.as_str()][difficulty].as_i64();
+                // The spell card changes some frames after the section begins.
+                let during = spells
+                    .iter()
+                    .filter(|s| s.0 == i && s.1 > from && s.1 <= to);
+                let numbers: Vec<_> = during.filter_map(|s| s.2).collect();
+                assert!(
+                    numbers.iter().all(|n| Some(*n) == want),
+                    "{name} {id} {numbers:?} {want:?}"
+                );
+                checked += usize::from(want.is_some() && !numbers.is_empty());
+            }
+            assert!(checked >= 4, "{name}: {checked}");
+        }
+    }
+
+    /// Removes the frames in this range of lines. Like the recorder, writes all values again after that.
+    fn cut(log: &str, from: usize, to: usize) -> Option<String> {
+        let mut state = std::collections::BTreeMap::new();
+        let (mut out, mut last, mut cut, mut stage) = (String::new(), "", false, "");
+        for (i, line) in log.lines().enumerate() {
+            let c: Vec<_> = line.split('\t').collect();
+            let new_stage = c[0] == "f" && c[2] != stage;
+            if c[0] == "f" {
+                stage = c[2];
+            }
+            // The recorder begins every stage with all values, or repeats them after "rewind".
+            if new_stage || c[0] == "rewind" {
+                state.clear();
+            }
+            let lost = (from..to).contains(&i) || (cut && c[0] != "f");
+            match c[0] {
+                "ecl" | "boss" => drop(state.insert(format!("{} {}", c[0], c[1]), line)),
+                "main" => drop(state.insert("main".to_owned(), line)),
+                "f" if !lost => last = c[3],
+                _ => {}
+            }
+            cut |= lost;
+            if lost {
+                continue;
+            }
+            out += line;
+            out += "\n";
+            if std::mem::take(&mut cut) {
+                out += &format!("gap\t{last}\n");
+                for row in state.values() {
+                    out += row;
+                    out += "\n";
+                }
+            }
+        }
+        (!cut).then_some(out)
+    }
+
+    #[test]
+    fn never_claims_a_wrong_section_after_a_gap() {
+        for (name, log) in golden() {
+            let truth = result(log.as_bytes());
+            let known = visits(&truth);
+            let lines = log.lines().count();
+            for from in (30..lines).step_by(41) {
+                // The recorder drops whole frames.
+                let from = from
+                    + log
+                        .lines()
+                        .skip(from)
+                        .take_while(|l| !l.starts_with("f\t"))
+                        .count();
+                for length in [2, 60, 700] {
+                    let Some(damaged) = cut(&log, from, (from + length).min(lines)) else {
+                        continue;
+                    };
+                    let got = result(damaged.as_bytes());
+                    let context = format!("{name}, {length} lines from {from}");
+                    assert_eq!(got["summary"]["gaps"], 1, "{context}");
+                    check_claims(&got, &known, &truth, &context);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn never_claims_a_wrong_section_after_an_unreadable_row() {
+        for (name, log) in golden() {
+            let truth = result(log.as_bytes());
+            let known = visits(&truth);
+            for (i, line) in log.lines().enumerate().skip(1).step_by(7) {
+                let mut lines: Vec<_> = log.lines().collect();
+                // Unlike this, an unknown kind of row would be ignored.
+                let broken = format!("{}\tx", line.split('\t').next().unwrap());
+                lines[i] = &broken;
+                let got = result((lines.join("\n") + "\n").as_bytes());
+                if got["summary"]["skipped"] != 0 {
+                    check_claims(&got, &known, &truth, &format!("{name}, line {i}"));
+                }
+            }
+        }
+    }
+
+    fn check_claims(
+        got: &Value,
+        known: &[(usize, [i64; 2], String)],
+        truth: &Value,
+        context: &str,
+    ) {
+        let number = |v: &Value, i: usize| v["detail"]["stages"][i]["stage"].clone();
+        let stage_of = |v: &Value, i: usize| {
+            let n = number(v, i);
+            (0..known.last().unwrap().0 + 1)
+                .find(|&k| number(truth, k) == n)
+                .unwrap()
+        };
+        for (i, [from, to], id) in visits(got) {
+            let k = stage_of(got, i);
+            // It may leave something out, but what it says must be true.
+            let real = known
+                .iter()
+                .find(|(j, [a, b], other)| *j == k && *a <= from && to <= *b && *other == id);
+            assert!(real.is_some(), "{context}: {id} at {from}-{to}");
+            if section(&got["detail"]["stages"][i], &id)["incomplete"] == false {
+                assert_eq!(real.unwrap().1, [from, to], "{context}: {id}");
+            }
+        }
+        for (i, stage) in got["detail"]["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+        {
+            let k = stage_of(got, i);
+            for s in stage["sections"].as_array().unwrap() {
+                let real = section(&truth["detail"]["stages"][k], s["id"].as_str().unwrap());
+                if s["passed"] == false {
+                    assert_eq!(real["passed"], false, "{context}: {}", s["id"]);
+                }
+                if s["incomplete"] == false && s["passed"] == true && stage["complete"] == true {
+                    assert_eq!(s["misses"], real["misses"], "{context}: {}", s["id"]);
+                    assert_eq!(s["bombs"], real["bombs"], "{context}: {}", s["id"]);
+                }
+            }
+        }
     }
 }

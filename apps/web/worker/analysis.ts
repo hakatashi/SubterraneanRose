@@ -1,8 +1,59 @@
-/** What packages/analysis returns. */
+/** What packages/analysis returns. The structs there explain the values. test/analysis.test.ts compares them. */
 export type Analysis = { version: number } & (
-  | { status: "ok"; summary: Record<string, unknown>; detail: Record<string, unknown> }
+  | { status: "ok"; summary: Summary; detail: Detail }
   | { status: "invalid" | "unsupported_version" }
 );
+
+export interface Counts {
+  misses: number;
+  bombs: number;
+  /** If there are unknown misses, the real number can be higher than the known one. */
+  lost_bombs: { known: number; unknown_misses: number };
+}
+
+export interface Summary extends Counts {
+  skipped: number;
+  gaps: number;
+  kind: string | null;
+  credits: number;
+  end: string | null;
+  frames: [number, number] | null;
+  previous: string | null;
+}
+
+export interface Detail {
+  sections_version: number | null;
+  power: { unit: number; max: number } | null;
+  stages: Stage[];
+  misses: Miss[];
+}
+
+export interface Stage extends Counts {
+  stage: number;
+  frames: [number, number];
+  complete: boolean;
+  sections: Section[] | null;
+  unassigned: Counts;
+}
+
+export interface Section extends Counts {
+  id: string;
+  /** null if it is not known. */
+  passed: boolean | null;
+  incomplete: boolean;
+  visits: [number, number][];
+  hidden: [number, number][];
+}
+
+export interface Miss {
+  tick: number;
+  stage: number;
+  frame: number;
+  section: string | null;
+  power: number | null;
+  lives: number | null;
+  lost_bombs: number | null;
+}
 
 interface Exports {
   memory: WebAssembly.Memory;
