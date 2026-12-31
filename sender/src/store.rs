@@ -11,6 +11,8 @@ pub enum Mark {
     Sent,
     /// With the code of the reason
     Refused,
+    /// Never offered to the server, with the kind of the run
+    Skipped,
 }
 
 impl Mark {
@@ -18,6 +20,7 @@ impl Mark {
         match self {
             Mark::Sent => "sent",
             Mark::Refused => "refused",
+            Mark::Skipped => "skipped",
         }
     }
 }
@@ -60,7 +63,7 @@ impl Store {
             };
             match extension {
                 "log" if is_run_id(id) => logs.push(id.to_owned()),
-                "sent" | "refused" => {
+                "sent" | "refused" | "skipped" => {
                     marked.insert(id.to_owned());
                 }
                 _ => {}

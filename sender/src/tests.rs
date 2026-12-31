@@ -219,6 +219,42 @@ fn sends_each_log_once() {
 }
 
 #[test]
+fn keeps_playbacks_of_replays_on_this_pc() {
+    let folder = Folder::new();
+    let server = Server::start(|_, _| OK);
+    let store = paired(&folder, &server);
+    let add = |n, log: &str| {
+        let id = folder.add_log(n);
+        fs::write(folder.run(&format!("{id}.log")), log).unwrap();
+        id
+    };
+    let with_kind = |kind| format!("throse-log\t1\t{{\"kind\":\"{kind}\"}}\nend\tunknown\n");
+    let replay = add(1, &with_kind("replay"));
+    let mut others: Vec<String> = (2..)
+        .zip(["full", "continued", "practice", "spell_practice", "thprac"])
+        .map(|(n, kind)| add(n, &with_kind(kind)))
+        .collect();
+    // Only the header counts, and an unreadable one is for the server to judge.
+    others.push(add(7, &(with_kind("full") + &with_kind("replay"))));
+    others.push(add(8, "throse-log\t1\t{\"kind\":\"replay\""));
+
+    assert_eq!(
+        Sender::new(&server.api, &store, no_sleep).finish(),
+        report(7, 0, Next::Done)
+    );
+    assert_eq!(server.runs(), others);
+    assert!(store.unsent().unwrap().is_empty());
+    assert_eq!(
+        fs::read_to_string(folder.run(&format!("{replay}.log"))).unwrap(),
+        with_kind("replay")
+    );
+    assert_eq!(
+        fs::read_to_string(folder.run(&format!("{replay}.skipped"))).unwrap(),
+        "replay\n"
+    );
+}
+
+#[test]
 fn sends_nothing_without_a_token_of_this_server() {
     let folder = Folder::new();
     let server = Server::start(|_, _| OK);
