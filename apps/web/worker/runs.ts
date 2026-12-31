@@ -21,8 +21,10 @@ export interface RunRow {
 /** How the PC of the player identifies a run. */
 type ClientRun = Pick<RunMessage, "userId" | "clientRunId">;
 
-const key = ({ userId, clientRunId }: ClientRun, name: "log.gz" | "detail.json") =>
+const key = ({ userId, clientRunId }: ClientRun, name: "log.gz" | `detail-v${number}.json`) =>
   `runs/${userId}/${clientRunId}/${name}`;
+/** Each version has its own place. So if the database cannot be updated, its old summary still has the old detail. */
+const detailName = (version: number) => `detail-v${version}.json` as const;
 
 export interface Upload {
   body: ReadableStream;
@@ -154,8 +156,10 @@ export async function findRun(env: Env, userId: string, id: string) {
     return null;
   }
   const detail =
-    row.status === "done"
-      ? await env.BUCKET.get(key({ userId, clientRunId: row.clientRunId }, "detail.json"))
+    row.status === "done" && row.analysisVersion !== null
+      ? await env.BUCKET.get(
+          key({ userId, clientRunId: row.clientRunId }, detailName(row.analysisVersion)),
+        )
       : null;
   return {
     id,
@@ -215,7 +219,7 @@ export async function processRun(
       analysisVersion: result.version,
     });
   }
-  await env.BUCKET.put(key(run, "detail.json"), JSON.stringify(result.detail), {
+  await env.BUCKET.put(key(run, detailName(result.version)), JSON.stringify(result.detail), {
     httpMetadata: { contentType: "application/json" },
   });
   await finish(env, run, {

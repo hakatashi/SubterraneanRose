@@ -174,7 +174,7 @@ test("a log is stored, analyzed and announced", async () => {
   expect(await read()).toMatchObject({
     status: "done",
     error: null,
-    analysisVersion: 0,
+    analysisVersion: 1,
     summary: { end: "gameover", misses: 2, bombs: 1 },
     detail: { stages: [{ stage: 1, misses: 2, bombs: 1 }] },
   });
@@ -337,6 +337,32 @@ test("a log that expands too much is marked as failed", async () => {
   await send(gzipSync(Buffer.alloc(33_000_000)));
   await work();
   expect(await read()).toMatchObject({ status: "failed", error: "too_large" });
+});
+
+test("a new version of the analysis replaces the old result, and only as a whole", async () => {
+  await send(sample("gameover-continue.log"));
+  const [message] = queue;
+  await work();
+  const current = await read();
+  // As if an older version had analyzed it.
+  const detail = { stages: [], old: true };
+  const path = PATH.replace("log.gz", "detail-v0.json");
+  objects.set(path, Buffer.from(JSON.stringify(detail)));
+  db.exec(`update "run" set "analysisVersion" = 0, "summary" = '{"old":true}'`);
+  expect(await read()).toMatchObject({ summary: { old: true }, detail });
+
+  const { DB } = env;
+  env.DB = {
+    prepare: () => {
+      throw new Error("down");
+    },
+  } as unknown as D1Database;
+  await expect(processRun(env, wasm, message!, 1)).rejects.toThrow("down");
+  env.DB = DB;
+  expect(await read()).toMatchObject({ summary: { old: true }, detail });
+
+  await processRun(env, wasm, message!, 1);
+  expect(await read()).toEqual(current);
 });
 
 test("a run is marked as failed only at the last attempt", async () => {

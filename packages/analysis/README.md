@@ -1,7 +1,31 @@
 # 集計
 
-生のイベントログ([形式](../event-format/README.md))を読んで集計する Rust のライブラリ。WASM にして、検証環境の Worker(`apps/web`)で動かす。考え方は[設計書](../../docs/design.md) §8.1・§17.1 にある。
+生のイベントログ([形式](../event-format/README.md))を読んで集計する Rust のライブラリ。WASM にして、Worker(`apps/web`)で動かす。
+考え方は[設計書](../../docs/design.md) §6.1・§7.3・§17.1、Rust で書く理由は[決定記録 0008](../../docs/decisions/0008-analysis-in-rust.md)にある。
 
 - **入出力、時刻、順序の決まらないコレクションを持ち込まない。** 同じログから、常に同じ結果を出す
-- **今の集計は、流れを確かめるための仮のもの。** ログを最後まで読み、`miss` と `bomb` の行を面ごとに数えるだけである。版(`VERSION`)は0とする。本物の定義(区間、逸失ボムなど)は #19 で作り、1から始める
-- `src/log.rs` がログの読み取り、`src/lib.rs` が集計、`src/ffi.rs` が Worker から呼ぶ窓口
+- **結果が変わる変更では、必ず版(`VERSION`)を上げる。** 区間の表(`packages/sections/`)を変えたときも同じ。詳細は版ごとに別の場所に保存されるので、上げずに変えると、古い要約と新しい詳細が組になりうる
+- 結果の形を変えたら、`apps/web/worker/analysis.ts` の型も直す
+
+| ファイル | 内容 |
+| --- | --- |
+| `src/log.rs` | ログの読み取り |
+| `src/sections.rs` | 命令の位置から区間を求める |
+| `src/lost_bombs.rs` | 逸失ボムの計算 |
+| `src/stage.rs` | 1つの面の集計 |
+| `src/lib.rs` | 全体の流れと、結果の形 |
+| `src/ffi.rs` | Worker から呼ぶ窓口 |
+| `golden/` | 手で確かめた正解データ([説明](golden/README.md)) |
+
+## 結果の読み方
+
+| 知りたいこと | 読むところ |
+| --- | --- |
+| 通らなかった区間 | `passed` が `false`。`null` なら、記録が欠けていて分からない |
+| 0回 | `passed` が `true` で、回数が0。`incomplete` が `true` なら、数え落としているかもしれない |
+| 逸失ボム | `lost_bombs.known`。`unknown_misses` が0でなければ、求められなかったミスがあり、実際はもっと多いかもしれない |
+| 区間が分からないミスとボム | 面の `unassigned`。面とランの合計には含まれる |
+| 中ボス戦の裏で過ぎた道中 | `hidden`。通ったこと(`visits`)には数えない |
+| 記録が欠けたか | 要約の `gaps`(欠けた回数)と `skipped`(読めない行の数)、面の `complete` |
+
+区間の表が無い作品では、`sections` が `null` になり、ミスとボムの数だけを数える。扱いの理由は[決定記録 0009](../../docs/decisions/0009-unknown-in-analysis.md)にある。

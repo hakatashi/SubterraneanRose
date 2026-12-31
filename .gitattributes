@@ -1,2 +1,3 @@
-# The samples test exact bytes.
+# The tests read these logs byte for byte.
 packages/event-format/samples/*.log -text
+packages/analysis/golden/*.log -text

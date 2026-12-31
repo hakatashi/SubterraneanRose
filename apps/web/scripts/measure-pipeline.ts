@@ -27,6 +27,13 @@ function report(ok: boolean, text: string) {
   console.log(ok ? "ok    " : "FAILED", text);
 }
 
+interface StageFiles {
+  files: { layout: string; size: number; regions: { at: number; script?: true }[] }[];
+}
+const { stages: STAGES } = JSON.parse(
+  readFileSync(new URL("../../../packages/sections/th11.json", import.meta.url), "utf8"),
+) as { stages: StageFiles[] };
+
 /** About the size and the number of rows of a log of 6 stages of th11, with made-up values. */
 function largeLog(): string {
   let seed = 1;
@@ -35,16 +42,22 @@ function largeLog(): string {
   const rows = [header!];
   let tick = 600;
   for (let stage = 1; stage <= 6; stage++) {
+    // Real scripts, so that the analysis has to find the sections.
+    const { layout, size, regions } = STAGES[stage - 1]!.files[0]!;
+    const script = regions.find((r) => r.script)!.at;
     for (let frame = 1; frame <= 15_000; frame++, tick++) {
       const now: string[] = [];
       if (frame === 1) {
-        now.push("ecl\t0\t6bc4608d", "player\t1", "lives\t2", "bombing\t0");
+        now.push(`ecl\t0\t${layout}`, "player\t1", "lives\t2", "bombing\t0");
       }
       if (random(9) === 0) {
         now.push(`keys\t${random(512)}`);
       }
       if (random(40) === 0) {
-        now.push(`main\t0\t${random(90_000)}\t${random(5000)}.000`);
+        now.push(`main\t0\t${script + random(size - script)}\t${random(5000)}.000`);
+        if (frame > 7500) {
+          now.push(`boss\t0\t0\t${regions[random(regions.length)]!.at}`);
+        }
       }
       if (frame === 9000) {
         now.push("miss\tplayer=4>2\tlives=2>1\tpower=40>20\tbombing=0");
@@ -219,7 +232,7 @@ for (const [name, { status, ...summary }] of Object.entries(expected)) {
   const ok =
     status === "ok"
       ? result.status === "done" &&
-        isDeepStrictEqual(result.summary, summary) &&
+        Object.entries(summary).every(([k, v]) => isDeepStrictEqual(result.summary[k], v)) &&
         Array.isArray(result.detail?.stages)
       : result.status === "failed" &&
         result.error === (status === "invalid" ? "invalid_log" : status);
