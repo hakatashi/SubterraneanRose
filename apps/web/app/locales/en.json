@@ -50,7 +50,7 @@
   "run.aboutLostBombs": "Lost bombs are the bombs you could no longer use, compared with using all of them before missing at the same place.",
   "run.lostBombsPartly": "At least {{known}} (unknown for {{misses}} of the misses)",
   "run.unknown": "Unknown",
-  "run.notPassed": "Not reached",
+  "run.notPassed": "Not played",
   "run.incomplete": "Part of the record is missing, so the real numbers may be higher",
   "run.stageIncomplete": "In this stage, part of the record is missing or some sections could not be determined.",
   "run.stage": "Stage {{stage}}",

@@ -472,7 +472,8 @@ test("nobody can see the runs of another person", async () => {
   expect(await page("/api/runs", "second")).toEqual({ runs: [], more: false });
   expect(await page(`/api/runs/${id}`, "second")).toBe(404);
   await send(sample("continued.log"), { user: "second" });
-  // The run of the other person does not work as a position either.
+  // The run of the other person does not work as a position either, even if there are runs before it.
+  db.exec(`update "run" set "createdAt" = '2026-01-01' where "userId" = 'second'`);
   expect(await page(`/api/runs?before=${id}`, "second")).toEqual({ runs: [], more: false });
   expect(await page("/api/runs", "second")).toMatchObject({ runs: [{ id: idOf("second") }] });
   for (const [user, status] of [

@@ -42,7 +42,7 @@ const list = (run: RunResult) =>
 
 beforeEach(() => i18n.changeLanguage("ja"));
 
-test("zero, not reached and unknown look different", () => {
+test("zero, not passed and unknown look different", () => {
   const complete = detail(sample("gameover-continue.log"));
   expect(rows(complete)).toMatchObject({
     合計: ["2", "2", "1", ""],
