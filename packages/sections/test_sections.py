@@ -47,6 +47,8 @@ class SectionsTest(unittest.TestCase):
                 self.assertRegex(s["id"], f"^({ID.pattern})$")
                 self.assertTrue(s["id"].startswith(table["game"] + "-"))
                 self.assertIn(f"-{s['kind']}", s["id"])
+                self.assertEqual("character" in s, "shot" in s)
+                self.assertEqual("character" in s, re.search(r"-[a-z]+-[a-z]$", s["id"]) is not None, s["id"])
             for key in ("thprac", "spells"):
                 values = [v for s in sections if key in s for v in (s[key].values() if key == "spells" else [s[key]])]
                 self.assertEqual(len(values), len(set(values)), key)
