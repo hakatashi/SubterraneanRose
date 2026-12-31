@@ -2,6 +2,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 import check_docs
 import check_messages
@@ -44,41 +45,50 @@ class ScanTest(unittest.TestCase):
 
 
 class HistoryTest(unittest.TestCase):
-    """Files deleted by a later commit and commit messages must be found too."""
+    """Run the checks in a temporary repository, without the settings of the user."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        patch = unittest.mock.patch.dict(os.environ, env, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(d.name)
+        self.git("init", "-q")
+
+    def git(self, *args):
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+
+    def commit(self, path, text, message):
+        with open(path, "w") as f:
+            f.write(text)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
 
     def test_removed_file_and_message(self):
-        with tempfile.TemporaryDirectory() as d:
-            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-            env = {k: v for k, v in env.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+        """Files deleted by a later commit and commit messages must be found too."""
+        self.commit("日本語.txt", "secretword", "one")
+        self.git("rm", "-q", "日本語.txt")
+        self.git("commit", "-q", "-m", "remove secret-word")
+        found = " ".join(check_public.scan_commits(["HEAD"], RULES))
+        self.assertIn("日本語.txt:1", found)
+        self.assertIn("message of commit", found)
 
-            def run(*a):
-                subprocess.run(
-                    ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *a],
-                    cwd=d,
-                    env=env,
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                )
-
-            run("init", "-q")
-            with open(os.path.join(d, "日本語.txt"), "w") as f:
-                f.write("secretword")
-            run("add", "-A")
-            run("commit", "-q", "-m", "one")
-            run("rm", "-q", "日本語.txt")
-            run("commit", "-q", "-m", "remove secret-word")
-            before, saved = os.getcwd(), os.environ.copy()
-            try:
-                os.chdir(d)
-                os.environ.clear()
-                os.environ.update(env)
-                found = " ".join(check_public.scan_commits(["HEAD"], RULES))
-            finally:
-                os.chdir(before)
-                os.environ.clear()
-                os.environ.update(saved)
-            self.assertIn("日本語.txt:1", found)
-            self.assertIn("message of commit", found)
+    def test_gitleaks_with_colors(self):
+        for setting in ("color.ui", "color.diff"):
+            self.git("config", setting, "always")
+        self.commit("a.txt", "nothing\n", "clean")
+        self.assertTrue(check_public.gitleaks(["HEAD"]))
+        # A made-up token, split so that the check does not find it in this file.
+        self.commit("a.txt", "token = ghp_" + "x7Kq2Lm9Rt4Vb8Nc1Zd6Wf3Yh5Jg0PsAeUiO\n", "leak")
+        self.assertFalse(check_public.gitleaks(["HEAD"]))
 
 
 class DocsTest(unittest.TestCase):

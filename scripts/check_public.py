@@ -108,11 +108,10 @@ def scan_commits(revs, rules):
 
 
 def gitleaks(revs):
+    # gitleaks parses the output of git log. Colors (color.ui=always) make it see no commits and succeed.
+    opts = " ".join(["--no-color", *revs])
     return (
-        subprocess.run(
-            ["gitleaks", "git", "--no-banner", "--redact", "--log-opts", " ".join(revs)], check=False
-        ).returncode
-        == 0
+        subprocess.run(["gitleaks", "git", "--no-banner", "--redact", "--log-opts", opts], check=False).returncode == 0
     )
 
 
