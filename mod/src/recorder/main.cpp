@@ -10,6 +10,7 @@
 #include "../shared/host.h"
 #include "game.h"
 #include "ring.h"
+#include "sender.h"
 #include "writer.h"
 #ifdef THROSE_MEASURE
 #include "measure.h"
@@ -182,6 +183,7 @@ extern "C" __declspec(dllexport) int32_t __cdecl throse_start(const ThroseHost* 
         return kThroseFailed;
     CloseHandle(t);
     AddVectoredExceptionHandler(0, NoteCrash);  // Not before, because a DLL that is unloaded must not leave it behind.
+    StartSender(host->folder);
     return kThroseRunning;
 }
 

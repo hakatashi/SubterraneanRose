@@ -82,7 +82,7 @@ class CompareTest(unittest.TestCase):
 
 
 class CheckTest(unittest.TestCase):
-    def check(self, steps, done, printed, starts=(), recorder="loaded", logs=(FINISHED,), runs=(RUN,)):
+    def check(self, steps, done, printed, starts=(), recorder="loaded", logs=(FINISHED,), runs=(RUN,), sender=False):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
             (out / "driver.log").write_text("".join(f"1\tdone\t{s}\n" for s in done) + f"1\trecorder\t{recorder}\n")
@@ -92,7 +92,7 @@ class CheckTest(unittest.TestCase):
             (out / "throse/runs").mkdir()
             for i, data in enumerate(logs):
                 (out / f"throse/runs/{i}.log").write_bytes(data)
-            return run.check(out, steps, printed, list(runs))
+            return run.check(out, steps, printed, list(runs), sender)
 
     def test_good(self):
         self.assertEqual(self.check("start close", ["start", "close"], "exit 0x0\n"), [])
@@ -106,6 +106,7 @@ class CheckTest(unittest.TestCase):
         self.assertTrue(self.check("start close", ["start", "close"], "timeout\n"))
         self.assertTrue(self.check("start close", ["start", "close"], "exit 0x0\n", ["bundled_1"]))
         self.assertTrue(self.check("start close", ["start", "close"], "exit 0x0\n", recorder="missing"))
+        self.assertTrue(self.check("start close", ["start", "close"], "exit 0x0\n", sender=True))
 
     def test_bad_logs(self):
         for logs in ((), (UNFINISHED,), (FINISHED, b""), (FINISHED + b"f 1\n",)):
@@ -157,7 +158,7 @@ class CrashTest(unittest.TestCase):
             return printed
 
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(run, "play", play):
-            return run.run_turn({}, None, Path(folder), [("start close", [RUN])], None, threading.Semaphore(1))
+            return run.run_turn({}, Path(folder), Path(folder), [("start close", [RUN])], None, threading.Semaphore(1))
 
     def test_a_crash_while_loading_is_tried_again_and_shown(self):
         problems, notes = self.turn(([], CRASH), ([], CRASH), (PLAY, GOOD))

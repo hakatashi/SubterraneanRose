@@ -33,6 +33,8 @@ mod/scenarios/run.py --build <フォルダ>   # 別の場所でビルドした D
 
 最後に、シナリオごとに `ok` か `FAILED` と理由を表示する。1つでも失敗すると、終了コードが 1 になる。テストした DLL の SHA-256 も表示する。
 
+送信プログラムを起動しても動くかを見るときは、`throse-sender.exe` を DLL と同じフォルダに置いてから流す。起動していなければ失敗になる。無くても流せる。**32bit の WINEPREFIX では配布用の 64bit の exe が動かない**ので、このときだけ `cargo build --release -p throse-sender --target i686-pc-windows-gnu` でビルドしたものを使う。
+
 | オプション | 意味 |
 | --- | --- |
 | `--jobs N` | 同時に動かすゲームの数。初めは 2。1つで最大 3 CPU とメモリ 4 GB を使う |
