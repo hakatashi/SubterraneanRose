@@ -70,4 +70,10 @@
 ## テスト
 
 `make -C mod test` を実行する。`load_test` は配布する DLL を、`loader_test` はテスト用の本体(`fake_recorder.dll`)で上の決まりを確かめる。CI では Windows で動かす。
-ゲームを使う確認は、[Windows 実機の手順](../docs/procedures/loader-on-windows.md) にある。
+
+ゲームを使う確認は2つある。
+
+- [自動操作のシナリオ](../docs/procedures/scenarios-on-wine.md): `scenarios/run.py` が、本物の th11 を Wine で自動で遊び、2回の記録を比べる。**記録 DLL かローダーを変えるたびに流す**
+- [Windows 実機の手順](../docs/procedures/loader-on-windows.md): ローダーか、上の取り決めを変えたときに行う
+
+`build/scenario/` にできるのは自動操作のための部品で、**配布物に入れてはならない**。

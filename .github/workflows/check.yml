@@ -41,6 +41,9 @@ jobs:
       - name: Test the event log samples
         run: python3 -m unittest discover -s packages/event-format
 
+      - name: Test the comparison of records
+        run: python3 -m unittest discover -s mod/scenarios
+
       - name: Check for things that must not be published
         env:
           PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
