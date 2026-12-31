@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { gzipSync } from "node:zlib";
 import { beforeEach, expect, test, vi } from "vitest";
+import { type Api, findRuns, requeue, STUCK_AFTER } from "../scripts/requeue-runs.ts";
 import app from "../worker/app.ts";
 import type { Env, RunMessage } from "../worker/env.ts";
 import {
@@ -391,6 +392,107 @@ test("a failure when a message is delivered again keeps the earlier result", asy
   await expect(work(MAX_RETRIES + 1)).rejects.toThrow();
   expect(await read()).toMatchObject({ status: "done", error: null, summary: { end: "gameover" } });
   expect(notices).toHaveLength(1);
+});
+
+/** As scripts/requeue-runs.ts sees Cloudflare. */
+const target = { databaseId: "db", queueName: "runs" };
+let batches: number[];
+const api: Api = async (path, body) => {
+  if (path === "/d1/database/db/query") {
+    const { sql, params } = body as { sql: string; params: string[] };
+    return [{ results: db.prepare(sql).all(...params) }];
+  }
+  if (path.startsWith("/queues?")) {
+    return ["other", "runs"].map((name) => ({ queue_id: `id-of-${name}`, queue_name: name }));
+  }
+  expect(path).toBe("/queues/id-of-runs/messages/batch");
+  const { messages } = body as { messages: { body: RunMessage; content_type: string }[] };
+  expect(messages.every((m) => m.content_type === "json")).toBe(true);
+  queue.push(...messages.map((m) => m.body));
+  batches.push(messages.length);
+  return {};
+};
+beforeEach(() => void (batches = []));
+const later = () => Date.now() + STUCK_AFTER + 1000;
+
+test("a run that stayed pending because the database was down is found and analyzed", async () => {
+  await send(sample("gameover-continue.log"));
+  const [message] = queue.splice(0);
+  const { DB } = env;
+  env.DB = {
+    prepare: () => {
+      throw new Error("down");
+    },
+  } as unknown as D1Database;
+  for (let attempts = 1; attempts <= MAX_RETRIES + 1; attempts++) {
+    await expect(processRun(env, wasm, message!, attempts)).rejects.toThrow("down");
+  }
+  env.DB = DB;
+  expect(await read()).toMatchObject({ status: "pending" });
+
+  // It could still be on its way.
+  expect(await findRuns(api, target)).toEqual([]);
+  const runs = await findRuns(api, target, { now: later() });
+  expect(runs).toMatchObject([{ runId: idOf("allowed"), status: "pending" }]);
+  await requeue(api, target, runs);
+  expect(queue).toEqual([message]);
+  await work();
+  const result = await read();
+  expect(result).toMatchObject({ status: "done", summary: { end: "gameover" } });
+
+  // The list can be out of date. Neither a success nor a failure loses the result.
+  await requeue(api, target, runs);
+  await work();
+  expect(await read()).toEqual(result);
+  await requeue(api, target, runs);
+  env.BUCKET.get = async () => {
+    throw new Error("down");
+  };
+  await expect(work(MAX_RETRIES + 1)).rejects.toThrow("down");
+  expect(db.prepare(`select "status", "error" from "run"`).get()).toEqual({
+    status: "done",
+    error: null,
+  });
+  expect(await findRuns(api, target, { failed: true, now: later() })).toEqual([]);
+});
+
+test("a run that failed for an internal reason can be analyzed after the cause is gone", async () => {
+  await send(sample("gameover-continue.log"));
+  const get = env.BUCKET.get.bind(env.BUCKET);
+  env.BUCKET.get = async () => {
+    throw new Error("down");
+  };
+  await expect(work(MAX_RETRIES + 1)).rejects.toThrow("down");
+  env.BUCKET.get = get;
+  // The log itself is the reason here, so trying again would not help.
+  await send(sample("not-a-log.log"), { user: "second" });
+  await work();
+
+  expect(await findRuns(api, target, { now: later() })).toEqual([]);
+  const runs = await findRuns(api, target, { failed: true, now: later() });
+  expect(runs).toMatchObject([{ runId: idOf("allowed"), status: "failed" }]);
+  await requeue(api, target, runs);
+  await work();
+  expect(await read()).toMatchObject({
+    status: "done",
+    error: null,
+    summary: { end: "gameover" },
+    detail: { stages: [{ stage: 1 }] },
+  });
+});
+
+test("many runs are queued again in batches", async () => {
+  const runs = Array.from({ length: 201 }, (_, i) => ({
+    runId: `run-${i}`,
+    userId: "allowed",
+    clientRunId: `${i}`,
+    status: "pending" as const,
+    updatedAt: "",
+  }));
+  await requeue(api, target, runs);
+  expect(batches).toEqual([100, 100, 1]);
+  expect(queue.map((m) => m.runId)).toEqual(runs.map((r) => r.runId));
+  await expect(requeue(api, { ...target, queueName: "missing" }, runs)).rejects.toThrow("missing");
 });
 
 test("a success at the last attempt replaces the failure", async () => {

@@ -52,6 +52,7 @@ http://localhost:5173/login を開く。Google と Discord に登録する戻り
 `main` で CI が通ると、https://subrose-dev.hakatashi.com に自動で反映される。ログインできるのは許可したアカウントだけ。ログイン後の「動作を確認する」で、R2・Queues・Durable Objects がつながっているかを確かめられる。
 
 - PC の紐付けから集計・通知までの流れは、[手順](docs/procedures/pipeline-on-staging.md)に従って確かめ、CPU 時間を測る
+- 「集計待ち」のまま止まったランや、集計に失敗したランは、[手順](docs/procedures/requeue-runs.md)に従って積み直す
 - Cloudflare の API トークンは、GitHub の Environment `staging` に置く。権限は Workers Scripts・D1・Queues の編集と、R2 の読み取り
 - Worker の秘密の値は `wrangler secret put <名前>` で登録する。必要な名前は `apps/web/wrangler.jsonc` の `secrets` にある。足りなければデプロイが失敗する
 - Better Auth の設定を変えて表が変わるときは、`node scripts/generate-migration.ts` で移行の SQL を作る
