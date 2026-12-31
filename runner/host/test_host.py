@@ -161,6 +161,17 @@ class JudgeTest(unittest.TestCase):
             self.assertFalse(request.report(self.root, {"refused": "not approved"}, TESTS, ["proxy"]))
         self.assertIn("not approved", printed.getvalue())
 
+    def test_freezes_are_shown_even_if_the_test_is_good(self):
+        self.results("proxy")
+        ran = {"name": "proxy", "outcome": "ended", "left": [], "froze": 1}
+        with (
+            mock.patch.object(request.scenarios, "read_log", lambda _: {"status": "ok", "skipped": 0}),
+            redirect_stdout(io.StringIO()) as printed,
+        ):
+            result = {"commit": "c", "runner": "1", "tests": [ran]}
+            self.assertTrue(request.report(self.root, result, TESTS, ["proxy"]))
+        self.assertIn("froze 1 time(s)", printed.getvalue())
+
     def test_results_stay_in_their_folder(self):
         path = self.root / "r.zip"
         with zipfile.ZipFile(path, "w") as archive:

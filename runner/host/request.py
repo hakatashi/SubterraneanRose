@@ -142,6 +142,9 @@ def report(out, result, tests, names):
         )
         good &= not problems
         print(f"{'FAILED' if problems else 'ok'}\t{name}")
+        # This happens without the MOD too. Much more often than usual, it may still be the fault of the MOD.
+        if froze := ran.get(name, {}).get("froze"):
+            print(f"\tnote: the game froze {froze} time(s) while loading, and was started again up to 2 times")
         for problem in problems:
             print(f"\t{problem}")
     return good

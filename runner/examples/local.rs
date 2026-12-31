@@ -20,10 +20,15 @@ fn main() {
     for test in job::find_tests(&tests, &args[3..]).unwrap() {
         let name = &test.name;
         let folder = out.join(name);
-        let (outcome, left) = session::run(&folder, &test, &build, &sources, &|| stop.is_pressed());
-        println!("{name}: {} {left:?}", outcome.text());
+        let result = session::run(&folder, &test, &build, &sources, &|| stop.is_pressed());
+        println!(
+            "{name}: {} {:?} froze {}",
+            result.outcome.text(),
+            result.left,
+            result.froze
+        );
         session::collect(&mut zip, &folder, name).unwrap();
-        done.push((name.clone(), outcome, left));
+        done.push(result);
     }
     use std::io::Write;
     zip.start_file("result.json", zip::write::SimpleFileOptions::default())

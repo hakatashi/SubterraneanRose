@@ -25,7 +25,7 @@ mod app {
     use std::time::Duration;
     use subrose_runner::build::{ARTIFACTS, Build};
     use subrose_runner::job::{BUILD, Job, TESTS, find_tests};
-    use subrose_runner::session::{self, Outcome, Sources};
+    use subrose_runner::session::{self, Outcome, Sources, clean};
     use subrose_runner::windows::{self, StopKey};
     use zip::ZipWriter;
     use zip::write::SimpleFileOptions;
@@ -87,17 +87,6 @@ mod app {
             }
             sleep(POLL);
         }
-    }
-
-    fn clean(work: &Path) {
-        // Windows may need a moment to close the files of a process that was stopped.
-        for _ in 0..20 {
-            if !work.exists() || fs::remove_dir_all(work).is_ok() {
-                return;
-            }
-            sleep(Duration::from_millis(500));
-        }
-        println!("Cannot delete {}", work.display());
     }
 
     fn handle(job: &Job, remote: &Remote, sources: &Sources, work: &Path) {
@@ -186,12 +175,11 @@ mod app {
         for test in &tests {
             println!("  {} ...", test.name);
             let folder = work.join(&test.name);
-            let (outcome, left) =
-                session::run(&folder, test, &files, sources, &|| stop.is_pressed());
-            println!("  {}: {}", test.name, outcome.text());
+            let result = session::run(&folder, test, &files, sources, &|| stop.is_pressed());
+            println!("  {}: {}", test.name, result.outcome.text());
             session::collect(&mut zip, &folder, &test.name)?;
-            let stopped = outcome == Outcome::Stopped;
-            done.push((test.name.clone(), outcome, left));
+            let stopped = result.outcome == Outcome::Stopped;
+            done.push(result);
             clean(&folder);
             if stopped {
                 break;

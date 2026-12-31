@@ -1,7 +1,7 @@
 //! One test: a fresh copy of the game, played by the automatic play, and the files that are sent back.
 
 use crate::job::Test;
-use crate::windows::{Job, has_window};
+use crate::windows::{Job, has_window, is_hung};
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -18,6 +18,10 @@ const START_LIMIT: Duration = Duration::from_secs(90);
 const SETTLE: Duration = Duration::from_secs(10);
 const THPRAC_LIMIT: Duration = Duration::from_secs(30);
 const PLAY_LIMIT: Duration = Duration::from_secs(600);
+/// From the injection of the driver to its first step, which normally takes one frame.
+const FREEZE_LIMIT: Duration = Duration::from_secs(30);
+/// How many times a test is started again after such a freeze.
+const RETRIES: u32 = 2;
 /// For what the game has started, above all the sender.
 const END_LIMIT: Duration = Duration::from_secs(20);
 const STEP: Duration = Duration::from_millis(100);
@@ -85,6 +89,9 @@ pub enum Outcome {
     Ended,
     TimedOut,
     Stopped,
+    /// The game stopped answering before the automatic play began. This happens without any MOD too: see
+    /// docs/procedures/windows-runner.md.
+    Froze,
     Failed(String),
 }
 
@@ -94,6 +101,7 @@ impl Outcome {
             Self::Ended => "ended".to_owned(),
             Self::TimedOut => "timeout".to_owned(),
             Self::Stopped => "stopped".to_owned(),
+            Self::Froze => "froze while loading".to_owned(),
             Self::Failed(why) => format!("failed: {why}"),
         }
     }
@@ -107,9 +115,52 @@ struct Session<'a> {
     stop: &'a dyn Fn() -> bool,
 }
 
-/// Runs a test in `folder`, which must not exist. Returns the outcome, and the programs that did not end by
-/// themselves. When this returns, nothing of the test is running.
+pub struct Done {
+    pub name: String,
+    pub outcome: Outcome,
+    /// The programs that did not end by themselves.
+    pub left: Vec<String>,
+    /// How many times the game froze while loading. Only the last start counts for the rest.
+    pub froze: u32,
+}
+
+/// Runs a test in `folder`, which must not exist. When this returns, nothing of the test is running.
 pub fn run(
+    folder: &Path,
+    test: &Test,
+    build: &Path,
+    sources: &Sources,
+    stop: &dyn Fn() -> bool,
+) -> Done {
+    let mut froze = 0;
+    loop {
+        let (outcome, left) = run_once(folder, test, build, sources, stop);
+        froze += u32::from(outcome == Outcome::Froze);
+        if outcome != Outcome::Froze || froze > RETRIES {
+            return Done {
+                name: test.name.clone(),
+                outcome,
+                left,
+                froze,
+            };
+        }
+        println!("  {}: froze while loading, starting again", test.name);
+        clean(folder);
+    }
+}
+
+pub fn clean(folder: &Path) {
+    // Windows may need a moment to close the files of a process that was stopped.
+    for _ in 0..20 {
+        if !folder.exists() || fs::remove_dir_all(folder).is_ok() {
+            return;
+        }
+        sleep(Duration::from_millis(500));
+    }
+    println!("Cannot delete {}", folder.display());
+}
+
+fn run_once(
     folder: &Path,
     test: &Test,
     build: &Path,
@@ -308,8 +359,17 @@ impl Session<'_> {
             self.folder,
             Some(&log),
         )?;
-        self.wait(PLAY_LIMIT, || launcher.ended(Duration::ZERO))?;
-        Ok(Outcome::Ended)
+        let since = Instant::now();
+        self.wait(PLAY_LIMIT, || {
+            if launcher.ended(Duration::ZERO).is_some() {
+                return Some(Outcome::Ended);
+            }
+            // The driver writes to its log as soon as the game reads the keyboard.
+            let frozen = since.elapsed() > FREEZE_LIMIT
+                && fs::read(self.path("out/driver.log")).map_or(true, |log| log.is_empty())
+                && is_hung(id);
+            frozen.then_some(Outcome::Froze)
+        })
     }
 }
 
@@ -371,10 +431,10 @@ fn plugin_lines(log: &[u8]) -> String {
 }
 
 /// The description of all tests of a job.
-pub fn summary(commit: &str, tests: &[(String, Outcome, Vec<String>)]) -> Value {
+pub fn summary(commit: &str, tests: &[Done]) -> Value {
     let tests: Vec<Value> = tests
         .iter()
-        .map(|(name, outcome, left)| json!({"name": name, "outcome": outcome.text(), "left": left}))
+        .map(|t| json!({"name": t.name, "outcome": t.outcome.text(), "left": t.left, "froze": t.froze}))
         .collect();
     json!({"runner": env!("CARGO_PKG_VERSION"), "commit": commit, "tests": tests})
 }

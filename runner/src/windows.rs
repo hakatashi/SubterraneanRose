@@ -196,10 +196,11 @@ impl Process {
     }
 }
 
-/// Whether the process shows a window.
-pub fn has_window(process: u32) -> bool {
+/// Whether `matches` is true for any window of the process.
+fn any_window(process: u32, matches: fn(HWND) -> bool) -> bool {
     struct Search {
         process: u32,
+        matches: fn(HWND) -> bool,
         found: bool,
     }
     unsafe extern "system" fn look(window: HWND, search: LPARAM) -> i32 {
@@ -208,17 +209,31 @@ pub fn has_window(process: u32) -> bool {
             let search = &mut *(search as *mut Search);
             let mut owner = 0;
             GetWindowThreadProcessId(window, &mut owner);
-            search.found |= owner == search.process && IsWindowVisible(window) != 0;
+            search.found |= owner == search.process && (search.matches)(window);
         }
         1
     }
     let mut search = Search {
         process,
+        matches,
         found: false,
     };
     // SAFETY: The function above is only called during this call.
     unsafe { EnumWindows(Some(look), (&raw mut search) as LPARAM) };
     search.found
+}
+
+/// Whether the process shows a window.
+pub fn has_window(process: u32) -> bool {
+    // SAFETY: Takes any handle.
+    any_window(process, |window| unsafe { IsWindowVisible(window) != 0 })
+}
+
+/// Whether the process has not answered Windows for about 5 seconds. Windows may hide such a window and show a copy of
+/// it, so this does not ask if it is visible.
+pub fn is_hung(process: u32) -> bool {
+    // SAFETY: Takes any handle.
+    any_window(process, |window| unsafe { IsHungAppWindow(window) != 0 })
 }
 
 /// Whether the user is playing: any program that is named like a game, such as th11.exe or th128.exe.
@@ -427,6 +442,61 @@ mod tests {
         // A variable that is not set stays as it is.
         assert_eq!(text.trim(), "value[%USERNAME%]");
         std::fs::remove_file(path).unwrap();
+    }
+
+    /// In one test, because both would see the windows of the same process.
+    #[test]
+    fn a_window_that_does_not_answer_is_noticed() {
+        let id = std::process::id();
+        let open = |answers: bool| {
+            let (ready, wait) = mpsc::channel();
+            let (end, ended) = mpsc::channel::<()>();
+            let thread = thread::spawn(move || {
+                // SAFETY: A window of a class of Windows, which is destroyed by the same thread.
+                unsafe {
+                    let class = wide("STATIC");
+                    let window = CreateWindowExW(
+                        0,
+                        class.as_ptr(),
+                        class.as_ptr(),
+                        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                        0,
+                        0,
+                        100,
+                        100,
+                        null_mut(),
+                        null_mut(),
+                        null_mut(),
+                        null(),
+                    );
+                    assert!(!window.is_null());
+                    ready.send(()).unwrap();
+                    let mut message: MSG = std::mem::zeroed();
+                    while ended.recv_timeout(Duration::from_millis(50)).is_err() {
+                        while answers
+                            && PeekMessageW(&mut message, null_mut(), 0, 0, PM_REMOVE) != 0
+                        {
+                            DispatchMessageW(&message);
+                        }
+                    }
+                    DestroyWindow(window);
+                }
+            });
+            wait.recv().unwrap();
+            (end, thread)
+        };
+        for answers in [true, false] {
+            let (end, thread) = open(answers);
+            assert!(has_window(id));
+            let since = Instant::now();
+            while !is_hung(id) && since.elapsed() < Duration::from_secs(9) {
+                thread::sleep(Duration::from_millis(100));
+            }
+            let hung = is_hung(id);
+            end.send(()).unwrap();
+            thread.join().unwrap();
+            assert_eq!(hung, !answers);
+        }
     }
 
     /// What the program has started must end too, although its parent has ended before.
