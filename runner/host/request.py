@@ -23,7 +23,6 @@ import run as scenarios
 
 REPOSITORY = "hakatashi/SubterraneanRose"
 ARTIFACTS = ("mod", "scenario", "sender")
-TESTS = json.loads((HERE.parent / "tests.json").read_text(encoding="utf-8"))
 DEFAULT_ROOT = Path("~/.local/share/subrose-runner")
 MAX_UNPACKED = 1024 * 1024 * 1024
 POLL = 5  # Seconds.
@@ -57,8 +56,15 @@ def download(run, folder):
         (folder / f"{name}.zip").write_bytes(data)
 
 
-def put(root, run, tests):
-    """Make a request, and return its ID."""
+def choose(tests, names):
+    """Return the names of the tests to run. Without any, these are all combinations with thcrap and thprac."""
+    if unknown := set(names) - tests.keys():
+        raise SystemExit(f"Not in this build: {', '.join(sorted(unknown))}. It has: {', '.join(tests)}")
+    return list(dict.fromkeys(names)) or [n for n, t in tests.items() if t.get("default")]
+
+
+def put(root, run, names):
+    """Make a request, and return its ID, all tests of that build, and the names of those that will run."""
     job = f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(4)}"
     queue = root / "queue"
     queue.mkdir(parents=True, exist_ok=True)
@@ -67,12 +73,16 @@ def put(root, run, tests):
     new.mkdir()
     try:
         download(run, new)
-        (new / "job.json").write_text(json.dumps({"id": job, "run": run, "tests": tests}))
+        # The runner takes them from there too, so this does not depend on what is checked out here.
+        with zipfile.ZipFile(new / "scenario.zip") as archive:
+            tests = json.loads(archive.read("tests.json"))
+        names = choose(tests, names)
+        (new / "job.json").write_text(json.dumps({"id": job, "run": run, "tests": names}))
         new.rename(queue / job)
     except BaseException:
         shutil.rmtree(new, ignore_errors=True)
         raise
-    return job
+    return job, tests, names
 
 
 def unpack(path, out):
@@ -94,7 +104,7 @@ def check(out, test, outcome, left):
     # A test without the tools that it is about would be useless.
     driver = out / "driver.log"
     rows = [line.split("\t")[1:3] for line in driver.read_text().splitlines()] if driver.exists() else []
-    for name, wanted in (("thcrap", test["route"] == "thcrap"), ("thprac", test["thprac"])):
+    for name, wanted in (("thcrap", test["route"] == "thcrap"), ("thprac", bool(test.get("thprac")))):
         if [name, "loaded" if wanted else "missing"] not in rows:
             problems.append(f"{name} was {'not ' if wanted else ''}there, or it is not known")
     for path in scenarios.records(out)[1:]:
@@ -109,8 +119,7 @@ def check(out, test, outcome, left):
     return problems
 
 
-def judge(out, name, outcome, left):
-    test = TESTS[name]
+def judge(out, test, outcome, left):
     problems = check(out, test, outcome, left)
     if not test.get("broken"):
         return problems
@@ -119,7 +128,7 @@ def judge(out, name, outcome, left):
     return unnoticed + [p for p in problems if p not in BROKEN]
 
 
-def report(out, result, tests):
+def report(out, result, tests, names):
     """Print the results, and return whether all are good."""
     if "refused" in result:
         print(f"not run\t{result['refused']}")
@@ -127,8 +136,10 @@ def report(out, result, tests):
     print(f"commit\t{result['commit']}\nrunner\t{result['runner']}")
     ran = {t["name"]: t for t in result["tests"]}
     good = True
-    for name in tests:
-        problems = judge(out / name, name, ran[name]["outcome"], ran[name]["left"]) if name in ran else ["not run"]
+    for name in names:
+        problems = (
+            judge(out / name, tests[name], ran[name]["outcome"], ran[name]["left"]) if name in ran else ["not run"]
+        )
         good &= not problems
         print(f"{'FAILED' if problems else 'ok'}\t{name}")
         for problem in problems:
@@ -138,20 +149,17 @@ def report(out, result, tests):
 
 def main():
     parser = argparse.ArgumentParser(description="Test a commit on the Windows PC.")
-    parser.add_argument("tests", nargs="*", metavar="test", help=", ".join(TESTS))
+    parser.add_argument("tests", nargs="*", metavar="test", help="a name in tests.json of that commit")
     parser.add_argument("--commit", default="HEAD")
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="the folder that is given to serve.py")
     parser.add_argument("--wait", type=int, default=3600, help="seconds until the request is taken back")
     args = parser.parse_args()
-    tests = list(dict.fromkeys(args.tests)) or [n for n, t in TESTS.items() if not t.get("broken")]
-    if unknown := set(tests) - TESTS.keys():
-        parser.error(f"unknown test: {', '.join(sorted(unknown))}")
     root = args.root.expanduser()
     commit = subprocess.run(
         ["git", "rev-parse", "--verify", f"{args.commit}^{{commit}}"], stdout=subprocess.PIPE, text=True, check=True
     ).stdout.strip()
 
-    job = put(root, find_run(commit), tests)
+    job, tests, names = put(root, find_run(commit), args.tests)
     print(f"request\t{job}\nwaiting for the approval on the PC", flush=True)
     results, until = root / "results" / f"{job}.zip", time.time() + args.wait
     try:
@@ -164,7 +172,7 @@ def main():
     out = root / "results" / job
     result = unpack(results, out)
     print(f"results\t{out}")
-    return 0 if report(out, result, tests) else 1
+    return 0 if report(out, result, tests, names) else 1
 
 
 if __name__ == "__main__":

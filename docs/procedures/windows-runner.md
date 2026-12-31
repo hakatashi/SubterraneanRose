@@ -78,6 +78,12 @@ runner/host/request.py --commit <コミット>
 
 どれも、1面を動かずにショットだけでゲームオーバーまで進み、タイトルに戻って終わる(`broken` は途中でやめる)。結果は `~/.local/share/subrose-runner/results/<仕事>/` に残る。`snapshot/` の画面も目で見る。
 
+### ゲームがロード画面で止まったとき
+
+失敗として扱い、自動ではやり直さない。**止まったまま**、タスクマネージャー(32 bit 版の `C:\Windows\SysWOW64\taskmgr.exe`)の「詳細」で `th11.exe` のダンプを取ってから、Ctrl+Alt+End で終わらせる。10分たつとランナーが終わらせるので、それまでに取る。ダンプにはゲームのデータと PC のパスが入っているので、公開しない。
+
+thprac を窓が出て3秒後に適用していたとき、`proxy-thprac` が2回、ロード画面の181フレーム目に、グラフィックドライバーの中で止まった。ゲームがロード画面のテクスチャを別のスレッドから解放する時刻と重なっていた。今は10秒待つ。thprac の適用がどのように停止につながるのかは分かっていない。
+
 ## 止める
 
 - 動いているテスト: **Ctrl+Alt+End**。ゲーム、thprac、thcrap、送信プログラムがすべて終わる
@@ -86,7 +92,7 @@ runner/host/request.py --commit <コミット>
 
 ## 更新する
 
-PC の `subrose-runner.exe` と、開発機に写した `serve.py` を、手で置き換える。
+PC の `subrose-runner.exe` と、開発機に写した `serve.py` を、手で置き換える。テストや自動操作の DLL を変えただけなら、要らない([runner/README.md](../../runner/README.md))。PC で動いている版は、窓の1行目と、結果の `runner` に出る。
 
 ## 消す
 

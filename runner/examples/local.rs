@@ -1,5 +1,5 @@
 //! Runs tests without the approval and the other machine, to develop the runner itself:
-//!   local <runner.json> <folder with all DLLs and programs> <new folder> <test>...
+//!   local <runner.json> <folder with all DLLs, programs and tests.json> <new folder> <test>...
 //! It is not part of the program that is installed.
 
 #[cfg(windows)]
@@ -16,8 +16,9 @@ fn main() {
     std::fs::create_dir(&out).expect("a new folder");
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let mut done = Vec::new();
-    for name in &args[3..] {
-        let test = job::test(name).expect("a known test");
+    let tests = std::fs::read_to_string(build.join(job::TESTS)).expect("tests.json");
+    for test in job::find_tests(&tests, &args[3..]).unwrap() {
+        let name = &test.name;
         let folder = out.join(name);
         let (outcome, left) = session::run(&folder, &test, &build, &sources, &|| stop.is_pressed());
         println!("{name}: {} {left:?}", outcome.text());

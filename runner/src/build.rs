@@ -1,6 +1,7 @@
 //! The files to test. They come from the machine that asks for the test, but which commit they belong to, and their
 //! hashes, come from GitHub. So that machine cannot pass off anything else as the build of a commit.
 
+use crate::job::TESTS;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -17,7 +18,10 @@ pub const LARGEST: u64 = 64 * 1024 * 1024;
 /// The artifacts of the workflow, and the files that are taken from each.
 pub const ARTIFACTS: [(&str, &[&str]); 3] = [
     ("mod", &["dinput8.dll", "throse.dll", "throse_thcrap.dll"]),
-    ("scenario", &["scenario_driver.dll", "scenario_launch.exe"]),
+    (
+        "scenario",
+        &["scenario_driver.dll", "scenario_launch.exe", TESTS],
+    ),
     ("sender", &["throse-sender.exe"]),
 ];
 

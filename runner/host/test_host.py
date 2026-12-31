@@ -13,7 +13,7 @@ from unittest import mock
 import request
 import serve
 
-SAMPLES = Path(__file__).resolve().parents[2] / "packages/event-format/samples"
+TESTS = json.loads((Path(__file__).resolve().parents[1] / "tests.json").read_text(encoding="utf-8"))
 
 
 class ServeTest(unittest.TestCase):
@@ -73,11 +73,17 @@ class ServeTest(unittest.TestCase):
         def download(run, folder):
             self.assertEqual(self.serve("next"), b"1-a")
             self.assertNotIn(folder.name, [p.name for p in serve.waiting(self.root)])
+            with zipfile.ZipFile(folder / "scenario.zip", "w") as archive:
+                archive.writestr("tests.json", json.dumps({"new": {"default": True}, "other": {}}))
 
         with mock.patch.object(request, "download", download):
-            job = request.put(self.root, 5, ["proxy"])
+            with self.assertRaises(SystemExit):
+                request.put(self.root, 5, ["proxy"])  # Not in that build.
+            job, tests, names = request.put(self.root, 5, [])
+        self.assertEqual((list(tests), names), (["new", "other"], ["new"]))
         self.assertEqual([p.name for p in serve.waiting(self.root)], ["1-a", "2-b", job])
-        self.assertEqual(json.loads((self.root / "queue" / job / "job.json").read_text())["run"], 5)
+        written = json.loads((self.root / "queue" / job / "job.json").read_text())
+        self.assertEqual(written, {"id": job, "run": 5, "tests": ["new"]})
 
 
 class JudgeTest(unittest.TestCase):
@@ -88,7 +94,7 @@ class JudgeTest(unittest.TestCase):
 
     def results(self, name, route="proxy", printed="exit 0x0\n", picture=True, recorder=True):
         """Make the files of a good test, or of one with the given differences."""
-        test, out = request.TESTS[name], self.root / name
+        test, out = TESTS[name], self.root / name
         shutil.rmtree(out, ignore_errors=True)
         for folder in ("throse/starts", "throse/runs", "snapshot"):
             (out / folder).mkdir(parents=True, exist_ok=True)
@@ -110,10 +116,10 @@ class JudgeTest(unittest.TestCase):
     def judge(self, name, outcome="ended", left=(), **differences):
         out = self.results(name, **differences)
         with mock.patch.object(request.scenarios, "read_log", lambda _: {"status": "ok", "skipped": 0}):
-            return request.judge(out, name, outcome, list(left))
+            return request.judge(out, TESTS[name], outcome, list(left))
 
     def test_good(self):
-        for name, test in request.TESTS.items():
+        for name, test in TESTS.items():
             with self.subTest(name):
                 self.assertEqual(self.judge(name, route=test["route"], recorder=not test.get("broken")), [])
 
@@ -130,7 +136,7 @@ class JudgeTest(unittest.TestCase):
     def test_missing_tools(self):
         out = self.results("proxy")
         out.rename(self.root / "thcrap-thprac")
-        problems = request.judge(self.root / "thcrap-thprac", "thcrap-thprac", "ended", [])
+        problems = request.judge(self.root / "thcrap-thprac", TESTS["thcrap-thprac"], "ended", [])
         self.assertEqual(len([p for p in problems if " was not there" in p]), 2)
 
     def test_a_damaged_recorder_must_be_noticed_and_harmless(self):
@@ -138,17 +144,17 @@ class JudgeTest(unittest.TestCase):
         self.assertTrue(self.judge("broken", recorder=False, printed="exit 0xc0000005\n"))
         self.assertTrue(self.judge("broken", recorder=False, left=["throse-sender.exe"]))
         shutil.rmtree(self.root / "broken/throse")
-        self.assertIn("the loader did not run", request.judge(self.root / "broken", "broken", "ended", []))
+        self.assertIn("the loader did not run", request.judge(self.root / "broken", TESTS["broken"], "ended", []))
 
     def test_nothing_was_sent(self):
-        self.assertTrue(request.judge(self.root / "none", "proxy", "failed: x", []))
-        self.assertTrue(request.judge(self.root / "none", "broken", "failed: x", []))
+        self.assertTrue(request.judge(self.root / "none", TESTS["proxy"], "failed: x", []))
+        self.assertTrue(request.judge(self.root / "none", TESTS["broken"], "failed: x", []))
 
     def test_report(self):
         result = {"commit": "c", "runner": "1", "tests": []}
         with redirect_stdout(io.StringIO()) as printed:
-            self.assertFalse(request.report(self.root, result, ["proxy"]))
-            self.assertFalse(request.report(self.root, {"refused": "not approved"}, ["proxy"]))
+            self.assertFalse(request.report(self.root, result, TESTS, ["proxy"]))
+            self.assertFalse(request.report(self.root, {"refused": "not approved"}, TESTS, ["proxy"]))
         self.assertIn("not approved", printed.getvalue())
 
     def test_results_stay_in_their_folder(self):

@@ -24,7 +24,7 @@ mod app {
     use std::thread::sleep;
     use std::time::Duration;
     use subrose_runner::build::{ARTIFACTS, Build};
-    use subrose_runner::job::Job;
+    use subrose_runner::job::{BUILD, Job, TESTS, find_tests};
     use subrose_runner::session::{self, Outcome, Sources};
     use subrose_runner::windows::{self, StopKey};
     use zip::ZipWriter;
@@ -154,8 +154,7 @@ mod app {
         if !is_waiting(job, remote) {
             return Err("the request was taken back".to_owned());
         }
-        let names: Vec<&str> = job.tests.iter().map(|t| t.name.as_str()).collect();
-        println!("  commit {}, tests: {}", build.commit, names.join(", "));
+        println!("  commit {}, tests: {}", build.commit, job.tests.join(", "));
         let question = format!(
             "このコミットの MOD を、この PC で動かしますか?\n\n\
              コミット: {}\n件名: {}\nブランチ: {}\nテスト: {}\n\n\
@@ -163,7 +162,7 @@ mod app {
             build.commit,
             build.title,
             build.branch,
-            names.join("、"),
+            job.tests.join("、"),
         );
         if !windows::approve("SubterraneanRose のテスト", &question, APPROVAL_LIMIT) {
             return Err("not approved".to_owned());
@@ -174,15 +173,17 @@ mod app {
         }
         let stop = StopKey::new()?;
 
-        let files = work.join("build");
+        let files = work.join(BUILD);
         fs::create_dir_all(&files).map_err(|e| e.to_string())?;
         for (name, _) in ARTIFACTS {
             build.unpack(name, &remote.artifact(&job.id, name)?, &files)?;
         }
+        let tests = fs::read_to_string(files.join(TESTS)).map_err(|e| e.to_string())?;
+        let tests = find_tests(&tests, &job.tests)?;
 
         let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
         let mut done = Vec::new();
-        for test in &job.tests {
+        for test in &tests {
             println!("  {} ...", test.name);
             let folder = work.join(&test.name);
             let (outcome, left) =
