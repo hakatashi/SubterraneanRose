@@ -2,6 +2,7 @@
 
 use crate::api::{Api, Upload};
 use crate::store::{Mark, Store};
+use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
@@ -91,6 +92,10 @@ impl<'a> Sender<'a> {
             let Some(log) = self.store.read(&run) else {
                 continue;
             };
+            if is_replay(&log) {
+                self.finish_run(run, Mark::Skipped, "replay")?;
+                continue;
+            }
             match self.api.upload(&token, &run, &log) {
                 Upload::Stored(id) => {
                     report.sent += 1;
@@ -191,4 +196,16 @@ impl<'a> Sender<'a> {
             (self.sleep)(pause);
         }
     }
+}
+
+/// Whether the log is the playback of a replay, which may be someone else's, or a run that has been sent already.
+/// A log with an unreadable header is not: the server keeps those too.
+fn is_replay(log: &[u8]) -> bool {
+    let header = log.split(|&b| b == b'\n').next().unwrap_or_default();
+    let mut columns = header.split(|&b| b == b'\t');
+    columns.next() == Some(b"throse-log")
+        && columns
+            .nth(1)
+            .and_then(|json| serde_json::from_slice::<Value>(json).ok())
+            .is_some_and(|header| header["kind"] == "replay")
 }
