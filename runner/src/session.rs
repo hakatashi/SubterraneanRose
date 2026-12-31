@@ -132,21 +132,40 @@ pub fn run(
     sources: &Sources,
     stop: &dyn Fn() -> bool,
 ) -> Done {
+    let ((outcome, left), froze) = retry(|froze| {
+        if froze > 0 {
+            println!("  {}: froze while loading, starting again", test.name);
+            clean(folder);
+        }
+        run_once(folder, test, build, sources, stop)
+    });
+    Done {
+        name: test.name.clone(),
+        outcome,
+        left,
+        froze,
+    }
+}
+
+/// Calls `once` with the number of freezes so far, until the game does not freeze or there were too many. Returns the
+/// last result and the number of freezes.
+fn retry<T>(mut once: impl FnMut(u32) -> (Outcome, T)) -> ((Outcome, T), u32) {
     let mut froze = 0;
     loop {
-        let (outcome, left) = run_once(folder, test, build, sources, stop);
-        froze += u32::from(outcome == Outcome::Froze);
-        if outcome != Outcome::Froze || froze > RETRIES {
-            return Done {
-                name: test.name.clone(),
-                outcome,
-                left,
-                froze,
-            };
+        let result = once(froze);
+        if result.0 != Outcome::Froze {
+            return (result, froze);
         }
-        println!("  {}: froze while loading, starting again", test.name);
-        clean(folder);
+        froze += 1;
+        if froze > RETRIES {
+            return (result, froze);
+        }
     }
+}
+
+/// The driver writes to its log as soon as the game reads the keyboard. After that, a freeze is a failure of the test.
+fn has_begun(driver_log: &Path) -> bool {
+    fs::read(driver_log).is_ok_and(|log| !log.is_empty())
 }
 
 pub fn clean(folder: &Path) {
@@ -364,9 +383,8 @@ impl Session<'_> {
             if launcher.ended(Duration::ZERO).is_some() {
                 return Some(Outcome::Ended);
             }
-            // The driver writes to its log as soon as the game reads the keyboard.
             let frozen = since.elapsed() > FREEZE_LIMIT
-                && fs::read(self.path("out/driver.log")).map_or(true, |log| log.is_empty())
+                && !has_begun(&self.path("out/driver.log"))
                 && is_hung(id);
             frozen.then_some(Outcome::Froze)
         })
@@ -450,6 +468,32 @@ mod tests {
         let lines = plugin_lines(log.as_bytes());
         assert!(!lines.contains("someone") && !lines.contains("a.dll"));
         assert_eq!(lines.lines().count(), 2);
+    }
+
+    #[test]
+    fn only_freezes_while_loading_are_tried_again() {
+        let run = |outcomes: Vec<Outcome>| {
+            let mut left = outcomes.into_iter();
+            let ((outcome, ()), froze) = retry(|_| (left.next().expect("too many starts"), ()));
+            (outcome, froze, left.count())
+        };
+        use Outcome::*;
+        assert_eq!(run(vec![Ended, Ended]), (Ended, 0, 1));
+        assert_eq!(run(vec![Froze, Ended, Ended]), (Ended, 1, 1));
+        assert_eq!(run(vec![Froze, Froze, Stopped]), (Stopped, 2, 0));
+        assert_eq!(run(vec![Froze, Froze, Froze, Ended]), (Froze, 3, 1));
+        assert_eq!(run(vec![TimedOut, Ended]), (TimedOut, 0, 1));
+    }
+
+    #[test]
+    fn a_test_has_begun_with_the_first_line_of_the_driver() {
+        let log = std::env::temp_dir().join(format!("subrose-begun-{}", std::process::id()));
+        assert!(!has_begun(&log));
+        fs::write(&log, "").unwrap();
+        assert!(!has_begun(&log));
+        fs::write(&log, "1\tstart\tstart\n").unwrap();
+        assert!(has_begun(&log));
+        fs::remove_file(log).unwrap();
     }
 
     #[test]

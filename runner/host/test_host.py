@@ -69,6 +69,14 @@ class ServeTest(unittest.TestCase):
                     self.serve("result 1-a", data)
         self.assertEqual(list((self.root / "results").iterdir()), [])
 
+    def test_the_number_of_tests(self):
+        many = {f"t{i}": {} for i in range(21)}
+        self.assertEqual(request.choose(many, ["t1", "t0", "t1"]), ["t1", "t0"])
+        self.assertEqual(len(request.choose(many, list(many)[:20])), 20)
+        for names in ([], list(many), ["other"]):
+            with self.subTest(names), self.assertRaises(SystemExit):
+                request.choose(many, names)
+
     def test_a_request_is_not_seen_before_it_is_complete(self):
         def download(run, folder):
             self.assertEqual(self.serve("next"), b"1-a")

@@ -26,6 +26,7 @@ ARTIFACTS = ("mod", "scenario", "sender")
 DEFAULT_ROOT = Path("~/.local/share/subrose-runner")
 MAX_UNPACKED = 1024 * 1024 * 1024
 POLL = 5  # Seconds.
+MOST_TESTS = 20  # As in src/job.rs.
 PICTURES = (".bmp", ".png")  # thcrap changes the pictures of the game to PNG.
 # What the check must say about a recorder that is not a DLL. Anything else is a problem.
 BROKEN = {"the recorder was not running at the end", "the recorder wrote no log", "the sender did not run"}
@@ -60,7 +61,11 @@ def choose(tests, names):
     """Return the names of the tests to run. Without any, these are all combinations with thcrap and thprac."""
     if unknown := set(names) - tests.keys():
         raise SystemExit(f"Not in this build: {', '.join(sorted(unknown))}. It has: {', '.join(tests)}")
-    return list(dict.fromkeys(names)) or [n for n, t in tests.items() if t.get("default")]
+    names = list(dict.fromkeys(names)) or [n for n, t in tests.items() if t.get("default")]
+    # The runner ignores such a request without an answer.
+    if not 1 <= len(names) <= MOST_TESTS:
+        raise SystemExit(f"Choose 1 to {MOST_TESTS} tests, not {len(names)}")
+    return names
 
 
 def put(root, run, names):
