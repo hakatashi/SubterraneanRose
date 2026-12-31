@@ -1,0 +1,130 @@
+#include "writer.h"
+
+#include <windows.h>
+#include <bcrypt.h>
+#include <stdio.h>
+
+#include "../shared/version.h"
+
+namespace {
+constexpr uint64_t kFlushInterval = 1000;  // Milliseconds.
+
+// UUIDv7: the time in milliseconds, then random bits. Empty if there are no random numbers.
+std::string NewRunId() {
+    FILETIME t;
+    GetSystemTimeAsFileTime(&t);
+    const uint64_t since1601 = static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime;
+    const uint64_t ms = since1601 / 10000 - 11644473600000;
+    uint8_t b[16];
+    if (BCryptGenRandom(nullptr, b, sizeof(b), BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0) return {};
+    for (int i = 0; i < 6; i++) b[i] = static_cast<uint8_t>(ms >> (40 - 8 * i));
+    b[6] = (b[6] & 0x0f) | 0x70;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    std::string id;
+    for (int i = 0; i < 16; i++) {
+        char hex[4];
+        snprintf(hex, sizeof(hex), "%02x", b[i]);
+        id += (i == 4 || i == 6 || i == 8 || i == 10) ? std::string("-") + hex : hex;
+    }
+    return id;
+}
+
+// The local time with its offset, as in ISO 8601.
+std::string Now() {
+    SYSTEMTIME utc, local;
+    FILETIME a, b;
+    GetSystemTime(&utc);
+    if (!SystemTimeToTzSpecificLocalTime(nullptr, &utc, &local)) local = utc;
+    SystemTimeToFileTime(&utc, &a);
+    SystemTimeToFileTime(&local, &b);
+    const auto ticks = [](const FILETIME& t) { return static_cast<int64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime; };
+    const int minutes = static_cast<int>((ticks(b) - ticks(a)) / 600000000);
+    char buf[64];
+    snprintf(buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02d%c%02d:%02d", local.wYear, local.wMonth, local.wDay,
+             local.wHour, local.wMinute, local.wSecond, minutes < 0 ? '-' : '+', abs(minutes) / 60, abs(minutes) % 60);
+    return buf;
+}
+
+std::string Hex(const uint8_t (&bytes)[32]) {
+    std::string s;
+    for (const uint8_t b : bytes) {
+        char hex[4];
+        snprintf(hex, sizeof(hex), "%02x", b);
+        s += hex;
+    }
+    return s;
+}
+
+// Only tools that are known. The names of other DLLs are nobody's business.
+std::string Tools(const Game& game) {
+    std::string s;
+    const auto add = [&](const char* name) { s += (s.empty() ? "\"" : ",\"") + std::string(name) + "\""; };
+    if (GetModuleHandleW(L"thcrap.dll")) add("thcrap");
+    // thprac is not a DLL, but it can be seen from its changes to the code.
+    const uint8_t code = *reinterpret_cast<const volatile uint8_t*>(game.thprac_hook);
+    if (code != game.thprac_original) add("thprac");
+    if (GetModuleHandleW(game.vpatch)) add("vpatch");
+    return s;
+}
+
+std::string Json(const Value& v) { return v ? std::to_string(*v) : "null"; }
+}  // namespace
+
+Writer::Writer(const Game& game, std::wstring folder, std::string loader)
+    : game_(game), folder_(std::move(folder)), loader_(std::move(loader)) {}
+
+void Writer::Begin(const Frame& f) {
+    active_ = true;
+    replay_ = f.replay;
+    const std::string id = NewRunId();
+    if (id.empty()) return;
+    const std::wstring path = folder_ + L"\\" + std::wstring(id.begin(), id.end()) + L".log";
+    // Others may read the file, but as long as they cannot open it for writing, it is not finished.
+    const HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    file_ = file;
+    rows_ = std::make_unique<Rows>();
+    text_ = "throse-log\t1\t{\"run\":\"" + id + "\",\"kind\":\"" + (f.replay ? "replay" : f.practice ? "practice" : "full") +
+            "\",\"game\":\"" + game_.id + "\",\"exe\":\"" + Hex(game_.sha256) + "\",\"mod\":\"" THROSE_VERSION "\",\"loader\":" +
+            loader_ + ",\"tools\":[" + Tools(game_) + "],\"started\":\"" + Now() + "\",\"difficulty\":" + Json(f.difficulty) +
+            ",\"character\":" + Json(f.character) + ",\"shot\":" + Json(f.shot) + ",\"initial\":{" +
+            (f.lives ? "\"lives\":" + Json(f.lives) : "") + "}" +
+            (f.power_unit && f.power_max ? ",\"power\":{\"unit\":" + Json(f.power_unit) + ",\"max\":" + Json(f.power_max) + "}" : "") +
+            ",\"score_unit\":" + std::to_string(game_.score_unit) + ",\"sample\":" + kSampleColumns + "}\n";
+}
+
+void Writer::Add(const Frame& f, bool may_begin) {
+    // For now, a file lasts until the title screen. Retries and continues will start a new one (issue #15).
+    if (active_ && f.playing && f.replay != replay_) Finish();
+    if (!active_ && f.playing && may_begin) Begin(f);
+    if (file_) rows_->Add(f, text_);
+    if (active_ && !f.playing && f.title) Finish();
+}
+
+void Writer::Flush(bool now) {
+    if (!file_ || text_.empty()) return;
+    const uint64_t time = GetTickCount64();
+    if (!now && time - flushed_ < kFlushInterval) return;
+    flushed_ = time;
+    DWORD written = 0;
+    const bool ok = WriteFile(file_, text_.data(), text_.size(), &written, nullptr) && written == text_.size();
+    text_.clear();
+    // Rows after a hole would be misleading, so the file ends here, as after a crash.
+    if (!ok) Close();
+}
+
+void Writer::Finish() {
+    if (file_) {
+        text_ += "end\tunknown\n";
+        Flush(true);
+        Close();
+    }
+    active_ = false;
+}
+
+void Writer::Close() {
+    if (file_) CloseHandle(file_);
+    file_ = nullptr;
+    rows_.reset();
+    text_.clear();
+}

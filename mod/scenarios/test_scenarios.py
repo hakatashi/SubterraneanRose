@@ -17,6 +17,8 @@ def log(*rows, run_id="a", kind="full"):
 
 
 GOOD, CRASH = "exit 0x0\n", "exit 0xc0000005\n"
+FINISHED = (SAMPLES / "continue-in-place.log").read_bytes()  # Ends with an "end" row.
+UNFINISHED = (SAMPLES / "crashed.log").read_bytes()
 PLAY = ["f 10 1 1", "lives 2", "sample 0 5049660", "f 19 1 10", "sample 5 5049660", "f 25 1 16", "bomb power=20>0"]
 
 
@@ -69,18 +71,21 @@ class CompareTest(unittest.TestCase):
 
 
 class CheckTest(unittest.TestCase):
-    def check(self, steps, done, printed, starts=(), recorder="loaded"):
+    def check(self, steps, done, printed, starts=(), recorder="loaded", logs=(FINISHED,)):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
             (out / "driver.log").write_text("".join(f"1\tdone\t{s}\n" for s in done) + f"1\trecorder\t{recorder}\n")
             (out / "throse/starts").mkdir(parents=True)
             for name in starts:
                 (out / "throse/starts" / name).write_text("x")
+            (out / "throse/runs").mkdir()
+            for i, data in enumerate(logs):
+                (out / f"throse/runs/{i}.log").write_bytes(data)
             return run.check(out, steps, printed)
 
     def test_good(self):
         self.assertEqual(self.check("start close", ["start", "close"], "exit 0x0\n"), [])
-        self.assertEqual(self.check("start kill", ["start", "kill"], "exit 0x9\n"), [])
+        self.assertEqual(self.check("start kill", ["start", "kill"], "exit 0x9\n", logs=[UNFINISHED]), [])
 
     def test_bad(self):
         self.assertTrue(self.check("start close", ["start"], "exit 0x0\n"))
@@ -88,6 +93,12 @@ class CheckTest(unittest.TestCase):
         self.assertTrue(self.check("start close", ["start", "close"], "timeout\n"))
         self.assertTrue(self.check("start close", ["start", "close"], "exit 0x0\n", ["bundled_1"]))
         self.assertTrue(self.check("start close", ["start", "close"], "exit 0x0\n", recorder="missing"))
+
+    def test_bad_logs(self):
+        for logs in ((), (UNFINISHED,), (FINISHED, b""), (FINISHED + b"f 1\n",)):
+            with self.subTest(logs):
+                self.assertTrue(self.check("start close", ["start", "close"], "exit 0x0\n", logs=logs))
+        self.assertTrue(self.check("start kill", ["start", "kill"], "exit 0x9\n"))
 
     def test_nothing_ran(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -104,6 +115,9 @@ class CrashTest(unittest.TestCase):
             rows, printed = next(results)
             (out / "throse/starts").mkdir(parents=True)
             (out / "trace.log").write_bytes(log(*rows))
+            if printed == GOOD:
+                (out / "throse/runs").mkdir()
+                (out / "throse/runs/1.log").write_bytes(FINISHED)
             done = steps.split() if printed == GOOD else []
             (out / "driver.log").write_text("".join(f"1\tdone\t{s}\n" for s in done) + "1\trecorder\tloaded\n")
             return printed

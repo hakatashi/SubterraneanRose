@@ -116,8 +116,13 @@ void DriveTitle(const Step& step) {
     }
 }
 
+void WriteSeed() { *reinterpret_cast<volatile uint16_t*>(kRandom) = kSeed; }
+
 // The menus that end a run. `state` is the state of the pause menu.
 void DriveMenu(const Step& step, int state, int cursor) {
+    // The game may replace the replay that it records between two reads of the keyboard. Then the check in
+    // OnGetKeyboardState never sees that there is none, so the seed is written before that too.
+    if (g_chosen && (step.Is("continue") || step.Is("retry"))) WriteSeed();
     if (step.name == "pause" && (state == 5 || state == 7)) {  // "Are you sure?"
         Choose(cursor, 0);
         return;
@@ -267,7 +272,7 @@ BOOL WINAPI OnGetKeyboardState(PBYTE keys) {
     memset(keys, 0, 256);
     g_tick++;
     // Until the game has stored the seed in the replay that it records.
-    if (!Ptr(kReplay)) *reinterpret_cast<volatile uint16_t*>(kRandom) = kSeed;
+    if (!Ptr(kReplay)) WriteSeed();
     if (!g_draw) SkipDrawing();
     Trace();
     Drive();
