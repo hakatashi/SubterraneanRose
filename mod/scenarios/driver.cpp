@@ -26,10 +26,11 @@ constexpr DWORD kTimeDateStamp = 0x489526fa;
 constexpr uintptr_t kScore = 0x4a56e4, kPower = 0x4a56e8, kCharacter = 0x4a5710, kShot = 0x4a5714, kLives = 0x4a5718,
                     kPieces = 0x4a571c, kDifficulty = 0x4a5720, kStage = 0x4a5728, kFrame = 0x4a5734,
                     kContinues = 0x4a573c, kGraze = 0x4a5754, kNextMode = 0x4c37d8, kRandom = 0x4c2f00,
-                    kDevice = 0x4c3288;
+                    kDevice = 0x4c3288, kActive = 0x4c3d94, kFlags = 0x4c3810;
 constexpr uintptr_t kGame = 0x4a8e88, kPauseMenu = 0x4a8eb0, kPlayer = 0x4a8eb4, kReplay = 0x4a8eb8,
                     kScoreFile = 0x4a8ebc, kTitleMenu = 0x4a8ecc, kBomb = 0x4a8d64;
 constexpr uint16_t kSeed = 0x1234;
+constexpr uint32_t kUseDirectInput = 0x400;  // In kFlags.
 
 template <typename T = int32_t>
 T Get(uintptr_t at) {
@@ -67,8 +68,14 @@ void Say(const char* what, const std::string& step) {
     fflush(g_log);
 }
 
-// The loader hides a recorder that could not be loaded, so the test has to know.
-void SayRecorder() { Say("recorder", GetModuleHandleW(L"throse.dll") ? "loaded" : "missing"); }
+// The loader hides a recorder that could not be loaded, and other tools may fail without a message, so the test has to
+// know what was really there.
+void SayModules() {
+    const std::pair<const char*, const wchar_t*> modules[] = {
+        {"recorder", L"throse.dll"}, {"thcrap", L"thcrap.dll"}, {"thprac", L"thprac.exe"}};
+    for (const auto& [name, file] : modules)
+        Say(name, GetModuleHandleW(file) ? "loaded" : "missing");
+}
 
 void Next() {
     Say("done", g_steps[g_at].text);
@@ -274,10 +281,17 @@ void Drive() {
         Next();
         return;
     }
+    if (step.name == "snapshot") {  // The game writes its own picture to the folder "snapshot".
+        if (g_tick < g_nextKey)
+            return;
+        Press('P');
+        Next();
+        return;
+    }
     if (step.name == "close" || step.name == "kill" || step.name == "crash") {
         if (g_wait < 120)
             return;
-        SayRecorder();
+        SayModules();
         Next();
         if (step.name == "kill")
             TerminateProcess(GetCurrentProcess(), 9);
@@ -393,18 +407,29 @@ BOOL WINAPI OnGetKeyboardState(PBYTE keys) {
     return TRUE;
 }
 
+// The game reads the keyboard only while its window is active, and may use DirectInput for it. The driver needs neither
+// the focus nor the settings of the user. The clock is read for every frame, so this is called often enough.
+void KeepReadingKeyboard() {
+    *reinterpret_cast<volatile int32_t*>(kActive) = 1;
+    *reinterpret_cast<volatile uint32_t*>(kFlags) = Get<uint32_t>(kFlags) & ~kUseDirectInput;
+}
+
 BOOL WINAPI OnQueryPerformanceCounter(LARGE_INTEGER* out) {
+    KeepReadingKeyboard();
     const BOOL ok = g_queryPerformanceCounter(out);
     out->QuadPart =
         g_counterStart + static_cast<LONGLONG>(static_cast<double>(out->QuadPart - g_counterStart) * g_speed);
     return ok;
 }
 
-DWORD WINAPI OnTimeGetTime() { return g_timeStart + static_cast<DWORD>((g_timeGetTime() - g_timeStart) * g_speed); }
+DWORD WINAPI OnTimeGetTime() {
+    KeepReadingKeyboard();
+    return g_timeStart + static_cast<DWORD>((g_timeGetTime() - g_timeStart) * g_speed);
+}
 
-// Replaces an imported function of the game, and returns the original.
+// Finds an imported function of the game.
 template <typename F>
-F Replace(const char* name, F with) {
+F* Find(const char* name) {
     const auto base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
     const auto nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
     const DWORD table = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
@@ -417,15 +442,18 @@ F Replace(const char* name, F with) {
             const auto entry = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
             if (strcmp(reinterpret_cast<const char*>(entry->Name), name))
                 continue;
-            const F old = reinterpret_cast<F>(functions->u1.Function);
-            DWORD protect;
-            VirtualProtect(functions, sizeof(*functions), PAGE_READWRITE, &protect);
-            functions->u1.Function = reinterpret_cast<uintptr_t>(with);
-            VirtualProtect(functions, sizeof(*functions), protect, &protect);
-            return old;
+            return reinterpret_cast<F*>(&functions->u1.Function);
         }
     }
     return nullptr;
+}
+
+template <typename F>
+void Replace(F* entry, F with) {
+    DWORD protect;
+    VirtualProtect(entry, sizeof(*entry), PAGE_READWRITE, &protect);
+    *entry = with;
+    VirtualProtect(entry, sizeof(*entry), protect, &protect);
 }
 
 std::string Variable(const char* name) {
@@ -475,15 +503,26 @@ bool Start() {
     g_draw = Variable("THROSE_SCENARIO_DRAW") == "1";
     if (!speed.empty())
         g_speed = atof(speed.c_str());
+    if (g_speed <= 0)
+        return false;
+    const auto counter = Find<decltype(g_queryPerformanceCounter)>("QueryPerformanceCounter");
+    const auto time = Find<decltype(g_timeGetTime)>("timeGetTime");
+    const auto keyboard = Find<decltype(g_getKeyboardState)>("GetKeyboardState");
+    if (!counter || !time || !keyboard)
+        return false;
+    // The game may be running already, so everything that the new functions use has to be ready before they are.
+    // Other tools may have replaced a function too. Theirs is called then.
+    g_queryPerformanceCounter = *counter;
+    g_timeGetTime = *time;
+    g_getKeyboardState = *keyboard;
     LARGE_INTEGER now;
-    QueryPerformanceCounter(&now);
+    g_queryPerformanceCounter(&now);
     g_counterStart = now.QuadPart;
-    g_queryPerformanceCounter = Replace("QueryPerformanceCounter", &OnQueryPerformanceCounter);
-    g_timeGetTime = Replace("timeGetTime", &OnTimeGetTime);
-    if (g_timeGetTime)
-        g_timeStart = g_timeGetTime();
-    g_getKeyboardState = Replace("GetKeyboardState", &OnGetKeyboardState);
-    return g_queryPerformanceCounter && g_timeGetTime && g_getKeyboardState && g_speed > 0;
+    g_timeStart = g_timeGetTime();
+    Replace(counter, &OnQueryPerformanceCounter);
+    Replace(time, &OnTimeGetTime);
+    Replace(keyboard, &OnGetKeyboardState);
+    return true;
 }
 }  // namespace
 
