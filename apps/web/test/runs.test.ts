@@ -10,6 +10,7 @@ import {
   MAX_RETRIES,
   MAX_UPLOAD_BYTES,
   processRun,
+  RUNS_PER_PAGE,
   secondsUntilNextDay,
 } from "../worker/runs.ts";
 import { migratedDatabase, testEnv } from "./support.ts";
@@ -152,6 +153,10 @@ const read = async (user = "allowed", id = idOf(user)) => {
     { headers: { cookie: user } },
     env,
   );
+  return res.ok ? ((await res.json()) as Record<string, any>) : res.status;
+};
+const page = async (path: string, user = "allowed") => {
+  const res = await app.request(`${ORIGIN}${path}`, { headers: { cookie: user } }, env);
   return res.ok ? ((await res.json()) as Record<string, any>) : res.status;
 };
 /** What counts towards the limit of the day. */
@@ -440,4 +445,61 @@ test("notifications need a WebSocket request from the own site and a login", asy
   ).toBe(403);
   expect(await status({ cookie: "allowed", upgrade: "websocket" })).toBe(403);
   expect(await status({ upgrade: "websocket", origin: ORIGIN })).toBe(401);
+});
+
+test("the pages get the runs of the user, without the IDs of the PC", async () => {
+  await send(sample("continued.log"));
+  const id = idOf("allowed");
+  expect(await page("/api/runs")).toMatchObject({
+    runs: [{ id, status: "pending", summary: null }],
+    more: false,
+  });
+  await work();
+  const list = await page("/api/runs");
+  const run = await page(`/api/runs/${id}`);
+  expect(list).toMatchObject({ runs: [{ id, status: "done", summary: { kind: "continued" } }] });
+  expect(run).toMatchObject({ id, status: "done", summary: { end: "title" } });
+  expect(run).toHaveProperty("detail.stages.0.sections");
+  // The log names both the run and the one before it.
+  expect(await read()).toMatchObject({ clientRunId: ID, summary: { previous: ID } });
+  expect(JSON.stringify([list, run])).not.toContain(ID);
+});
+
+test("nobody can see the runs of another person", async () => {
+  await send(sample("gameover-continue.log"));
+  await work();
+  const id = idOf("allowed");
+  expect(await page("/api/runs", "second")).toEqual({ runs: [], more: false });
+  expect(await page(`/api/runs/${id}`, "second")).toBe(404);
+  await send(sample("continued.log"), { user: "second" });
+  // The run of the other person does not work as a position either.
+  expect(await page(`/api/runs?before=${id}`, "second")).toEqual({ runs: [], more: false });
+  expect(await page("/api/runs", "second")).toMatchObject({ runs: [{ id: idOf("second") }] });
+  for (const [user, status] of [
+    ["", 401],
+    ["stranger", 403],
+  ] as const) {
+    expect(await page("/api/runs", user)).toBe(status);
+    expect(await page(`/api/runs/${id}`, user)).toBe(status);
+  }
+});
+
+test("the list has the latest runs first, and older ones on request", async () => {
+  const total = RUNS_PER_PAGE + 5;
+  for (let i = 0; i < total; i++) {
+    const n = String(i).padStart(3, "0");
+    // Several runs can arrive at the same time.
+    const at = `2027-01-01T00:00:${String(i >> 2).padStart(2, "0")}.000Z`;
+    db.prepare(
+      `insert into "run" ("id", "userId", "clientRunId", "status", "createdAt", "updatedAt") values (?, 'allowed', ?, 'pending', ?, ?)`,
+    ).run(`run-${n}`, n, at, at);
+  }
+  const first = (await page("/api/runs")) as { runs: { id: string }[]; more: boolean };
+  expect([first.runs.length, first.more]).toEqual([RUNS_PER_PAGE, true]);
+  const rest = await page(`/api/runs?before=${first.runs.at(-1)!.id}`);
+  expect(rest).toMatchObject({ more: false });
+  const ids = [...first.runs, ...(rest as typeof first).runs].map((r) => r.id);
+  expect(ids).toEqual(
+    Array.from({ length: total }, (_, i) => `run-${String(total - 1 - i).padStart(3, "0")}`),
+  );
 });

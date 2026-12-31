@@ -202,6 +202,8 @@ test("the token works nowhere else, and a session cannot send runs", async () =>
       ["GET", "/api/diagnostics"],
       ["POST", "/api/diagnostics"],
       ["GET", "/api/diagnostics/runs/x"],
+      ["GET", "/api/runs"],
+      ["GET", "/api/runs/x"],
       ["GET", "/api/auth/list-sessions"],
     ] as const) {
       expect([path, await status(method, path)]).toEqual([path, 401]);
