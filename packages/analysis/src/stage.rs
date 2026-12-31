@@ -189,7 +189,9 @@ impl<'a> StageLog<'a> {
             self.sections[s].incomplete = true;
         }
 
-        let counts = match place.section {
+        // What the first frame after a gap reports may have happened during the gap, in another section.
+        let event_section = place.section.filter(|_| !self.after_gap);
+        let counts = match event_section {
             Some(s) => &mut self.sections[s].counts,
             None => &mut self.unassigned,
         };
@@ -200,9 +202,7 @@ impl<'a> StageLog<'a> {
             }
         }
         for mut miss in self.misses.drain(..) {
-            miss.section = place
-                .section
-                .and_then(|s| Some(self.table?.sections[s].id.clone()));
+            miss.section = event_section.and_then(|s| Some(self.table?.sections[s].id.clone()));
             misses.push(miss);
         }
         self.bombs = 0;

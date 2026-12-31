@@ -8,6 +8,7 @@
       [50992, "th11-ex-boss-17", 64, 1, 3]
     ],
     "bombs": {"th11-ex-chapter-5": 1, "th11-ex-chapter-6": 1, "th11-ex-midboss-2": 1, "th11-ex-midboss-3": 2, "th11-ex-boss-3": 1, "th11-ex-boss-4": 1, "th11-ex-boss-5": 2, "th11-ex-boss-6": 2, "th11-ex-boss-11": 1, "th11-ex-boss-12": 1, "th11-ex-boss-14": 2, "th11-ex-boss-16": 3, "th11-ex-boss-18": 4},
+    "not_passed": [],
     "sections": [
       ["th11-ex-chapter-1", 1],
       ["th11-ex-chapter-2", 581],
@@ -53,6 +54,7 @@
       [12251, "th11-3-boss-5", 58, -1, 4]
     ],
     "bombs": {"th11-3-chapter-3": 2, "th11-3-boss-3": 4},
+    "not_passed": ["th11-3-boss-6", "th11-3-clear"],
     "sections": [
       ["th11-1-chapter-1", 1],
       ["th11-1-chapter-2", 1061],
@@ -108,6 +110,7 @@
       [5360, "th11-6-midboss-1", 16, -1, 0]
     ],
     "bombs": {"th11-1-chapter-4": 1, "th11-1-boss-4": 1, "th11-2-chapter-2": 1, "th11-2-midboss-2": 1, "th11-2-boss-1": 1, "th11-2-boss-2": 1, "th11-3-chapter-2": 1, "th11-3-chapter-3": 1, "th11-3-midboss-2": 1, "th11-3-midboss-3": 1, "th11-3-boss-1": 1, "th11-3-boss-3": 1, "th11-3-boss-4": 2, "th11-3-boss-5": 1, "th11-4-chapter-5": 1, "th11-4-chapter-7": 1, "th11-4-midboss-1": 1, "th11-4-midboss-2": 2, "th11-4-boss-1": 1, "th11-4-boss-2": 1, "th11-4-boss-3": 1, "th11-4-boss-4-marisa-c": 2, "th11-4-boss-5-marisa-c": 1, "th11-4-boss-6-marisa-c": 2, "th11-5-chapter-2": 1, "th11-5-chapter-3": 1, "th11-5-chapter-6": 1, "th11-5-midboss-1": 1, "th11-5-midboss-2": 1, "th11-5-midboss-3": 1, "th11-5-boss-1": 1, "th11-5-boss-2": 3, "th11-5-boss-3": 1, "th11-5-boss-4": 2, "th11-5-boss-5": 2, "th11-5-boss-6": 1, "th11-5-boss-7": 3, "th11-6-chapter-3": 1},
+    "not_passed": ["th11-4-chapter-4", "th11-5-chapter-4", "th11-6-chapter-4", "th11-6-chapter-5", "th11-6-chapter-6", "th11-6-boss-1", "th11-6-boss-2", "th11-6-boss-3", "th11-6-boss-4", "th11-6-boss-5", "th11-6-boss-6", "th11-6-boss-7", "th11-6-boss-8", "th11-6-boss-9", "th11-6-intro", "th11-6-clear"],
     "sections": [
       ["th11-1-chapter-1", 1],
       ["th11-1-chapter-2", 1061],
@@ -193,6 +196,7 @@
     "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [659, 24143], "previous": null},
     "misses": [],
     "bombs": {},
+    "not_passed": [],
     "sections": [
       ["th11-4-chapter-1", 1],
       ["th11-4-midboss-1", 381],
@@ -218,6 +222,7 @@
     "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [675, 26159], "previous": null},
     "misses": [],
     "bombs": {},
+    "not_passed": [],
     "sections": [
       ["th11-4-chapter-1", 1],
       ["th11-4-midboss-1", 381],
@@ -243,6 +248,7 @@
     "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [656, 25540], "previous": null},
     "misses": [],
     "bombs": {},
+    "not_passed": [],
     "sections": [
       ["th11-4-chapter-1", 1],
       ["th11-4-midboss-1", 381],
@@ -268,6 +274,7 @@
     "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [661, 33945], "previous": null},
     "misses": [],
     "bombs": {},
+    "not_passed": ["th11-4-chapter-4"],
     "sections": [
       ["th11-4-chapter-1", 1],
       ["th11-4-midboss-1", 381],

@@ -14,7 +14,7 @@ use serde::Serialize;
 use stage::{Settings, Stage, StageLog};
 
 /// Version of the definitions. **Raise it with every change of the results**, including those of the section table,
-/// because the stored results are only replaced if it is higher.
+/// because the details of each version are stored in a place of their own.
 pub const VERSION: u32 = 1;
 
 #[derive(Debug, Serialize)]
@@ -194,10 +194,23 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
             _ => {}
         }
     }
-    summary.skipped = rows.skipped;
     if let Some(s) = stages.last_mut() {
+        // Rows after the end are unreadable by definition, but nothing is missing then.
+        if summary.end.is_none() && rows.skipped > summary.skipped {
+            s.damage();
+        }
         s.finish_frame(&mut misses);
+        // Without an end, the game may have gone on for any time. The recorder also writes "unknown" if it missed
+        // the end, but for a replay this is the usual end.
+        let replay = header.kind.as_deref() == Some("replay");
+        if match summary.end.as_deref() {
+            None => true,
+            Some(end) => end == "unknown" && !replay,
+        } {
+            s.lose_end();
+        }
     }
+    summary.skipped = rows.skipped;
     let detail = Detail {
         sections_version: table.as_ref().map(|t| t.version),
         power: header.power,
@@ -369,6 +382,44 @@ mod tests {
     }
 
     #[test]
+    fn does_not_assign_what_may_have_happened_during_a_gap() {
+        let rows = "f\t60\t1\t60\ngap\t9\nmain\t0\t68393\t1.000\nmiss\tlives=2>1\tpower=20\nbomb\nf\t70\t1\t70\nend\ttitle\n";
+        let got = result(&log(&format!("{STAGE_1}{rows}")));
+        let stage = &got["detail"]["stages"][0];
+        assert_eq!(got["detail"]["misses"][0]["section"], Value::Null);
+        for (key, want) in [("misses", 1), ("bombs", 1)] {
+            assert_eq!(stage["unassigned"][key], want);
+            assert_eq!(stage[key], want);
+        }
+    }
+
+    #[test]
+    fn does_not_know_what_follows_an_unfinished_log() {
+        let play = format!("{STAGE_1}f\t90\t1\t90\n");
+        for (name, kind, end, complete) in [
+            ("no end", "full", "", false),
+            ("an unreadable last row", "full", "main\t0\n", false),
+            ("an end that was missed", "full", "end\tunknown\n", false),
+            ("a normal end", "full", "end\ttitle\n", true),
+            ("rows after the end", "full", "end\ttitle\nmain\t0\n", true),
+            // Every replay ends like this, except for a game over.
+            ("a replay", "replay", "end\tunknown\n", true),
+        ] {
+            let text = String::from_utf8(log(&format!("{play}{end}"))).unwrap();
+            let text = text.replacen("\"full\"", &format!("\"{kind}\""), 1);
+            let got = result(text.as_bytes());
+            let stage = &got["detail"]["stages"][0];
+            let next = &section(stage, "th11-1-chapter-2")["passed"];
+            let want = if complete { json!(false) } else { Value::Null };
+            assert_eq!(
+                (&stage["complete"], next),
+                (&json!(complete), &want),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn uses_the_power_before_the_miss() {
         for (power, lost) in [("45", 2), ("39>40", 2), ("40>0", 2), ("19", 0)] {
             let rows = format!("{STAGE_1}f\t9\t1\t9\nmiss\tlives=2>1\tpower={power}\n");
@@ -443,6 +494,12 @@ mod tests {
                 .map(|m| json!([m["frame"], m["section"], m["power"], m["lives"], m["lost_bombs"]]))
                 .collect::<Vec<_>>(),
             "bombs": bombs,
+            "not_passed": stages
+                .iter()
+                .flat_map(|s| s["sections"].as_array().unwrap())
+                .filter(|s| s["passed"] != true)
+                .map(|s| &s["id"])
+                .collect::<Vec<_>>(),
             "sections": visits(got).into_iter().map(|(_, f, id)| json!([id, f[0]])).collect::<Vec<_>>(),
         })
     }
@@ -510,10 +567,12 @@ mod tests {
         }
     }
 
-    /// Removes the frames in this range of lines. Like the recorder, writes all values again after that.
-    fn cut(log: &str, from: usize, to: usize) -> Option<String> {
+    /// Removes the frames in this range of lines. Like the recorder, writes all values again after that, and a miss
+    /// or a bomb if it can still tell that there was one.
+    fn cut(log: &str, from: usize, to: usize) -> String {
         let mut state = std::collections::BTreeMap::new();
         let (mut out, mut last, mut cut, mut stage) = (String::new(), "", false, "");
+        let mut late = Vec::new();
         for (i, line) in log.lines().enumerate() {
             let c: Vec<_> = line.split('\t').collect();
             let new_stage = c[0] == "f" && c[2] != stage;
@@ -533,19 +592,22 @@ mod tests {
             }
             cut |= lost;
             if lost {
+                if matches!(c[0], "miss" | "bomb") {
+                    late.push(line);
+                }
                 continue;
             }
             out += line;
             out += "\n";
             if std::mem::take(&mut cut) {
                 out += &format!("gap\t{last}\n");
-                for row in state.values() {
+                for row in state.values().copied().chain(late.drain(..)) {
                     out += row;
                     out += "\n";
                 }
             }
         }
-        (!cut).then_some(out)
+        out
     }
 
     #[test]
@@ -563,12 +625,15 @@ mod tests {
                         .take_while(|l| !l.starts_with("f\t"))
                         .count();
                 for length in [2, 60, 700] {
-                    let Some(damaged) = cut(&log, from, (from + length).min(lines)) else {
-                        continue;
-                    };
+                    let damaged = cut(&log, from, (from + length).min(lines));
                     let got = result(damaged.as_bytes());
                     let context = format!("{name}, {length} lines from {from}");
-                    assert_eq!(got["summary"]["gaps"], 1, "{context}");
+                    let last = got["detail"]["stages"].as_array().unwrap().last().unwrap();
+                    if got["summary"]["end"] == Value::Null {
+                        assert_eq!(last["complete"], false, "{context}");
+                    } else {
+                        assert_eq!(got["summary"]["gaps"], 1, "{context}");
+                    }
                     check_claims(&got, &known, &truth, &context);
                 }
             }
@@ -615,6 +680,12 @@ mod tests {
             assert!(real.is_some(), "{context}: {id} at {from}-{to}");
             if section(&got["detail"]["stages"][i], &id)["incomplete"] == false {
                 assert_eq!(real.unwrap().1, [from, to], "{context}: {id}");
+            }
+        }
+        for miss in got["detail"]["misses"].as_array().unwrap() {
+            if miss["section"] != Value::Null {
+                let all = truth["detail"]["misses"].as_array().unwrap();
+                assert!(all.contains(miss), "{context}: {miss}");
             }
         }
         for (i, stage) in got["detail"]["stages"]
