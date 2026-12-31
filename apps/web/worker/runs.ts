@@ -1,4 +1,4 @@
-import { analyze } from "./analysis.ts";
+import { analyze, type Detail, type Summary } from "./analysis.ts";
 import type { Env, RunMessage } from "./env.ts";
 
 /** Must be the same as max_retries in wrangler.jsonc. */
@@ -148,10 +148,10 @@ export const secondsUntilNextDay = (now = Date.now()) => Math.ceil((DAY - (now %
 /** Only finds runs of this user. */
 export async function findRun(env: Env, userId: string, id: string) {
   const row = await env.DB.prepare(
-    `select "clientRunId", "status", "error", "summary", "analysisVersion" from "run" where "id" = ? and "userId" = ?`,
+    `select "clientRunId", "status", "error", "summary", "analysisVersion", "createdAt" from "run" where "id" = ? and "userId" = ?`,
   )
     .bind(id, userId)
-    .first<RunRow & { clientRunId: string }>();
+    .first<RunRow & { clientRunId: string; createdAt: string }>();
   if (!row) {
     return null;
   }
@@ -164,8 +164,61 @@ export async function findRun(env: Env, userId: string, id: string) {
   return {
     id,
     ...row,
-    summary: row.summary && JSON.parse(row.summary),
-    detail: detail && (await detail.json()),
+    summary: row.summary === null ? null : (JSON.parse(row.summary) as Partial<Summary>),
+    detail: detail && (await detail.json<Detail>()),
+  };
+}
+
+/** A run as the pages see it. The IDs that the PC made are left out, because only the public one is for pages. */
+export interface RunOverview {
+  id: string;
+  status: RunRow["status"];
+  error: string | null;
+  /** When the server received it. */
+  createdAt: string;
+  /** Older versions of the analysis did not have all values. */
+  summary: Partial<Omit<Summary, "previous">> | null;
+}
+export interface RunResult extends RunOverview {
+  /** null if there is none, also for a run that was only analyzed by version 0. */
+  detail: Detail | null;
+}
+
+/** JSON leaves out what is undefined. */
+const withoutPrevious = (summary: Partial<Summary> | null) =>
+  summary && { ...summary, previous: undefined };
+
+export async function readRun(env: Env, userId: string, id: string): Promise<RunResult | null> {
+  const run = await findRun(env, userId, id);
+  if (!run) {
+    return null;
+  }
+  const { status, error, createdAt, summary, detail } = run;
+  return { id, status, error, createdAt, summary: withoutPrevious(summary), detail };
+}
+
+export const RUNS_PER_PAGE = 50;
+/** The latest runs of this user, or those that came before the run with the given ID. */
+export async function listRuns(
+  env: Env,
+  userId: string,
+  before?: string,
+): Promise<{ runs: RunOverview[]; more: boolean }> {
+  const { results } = await env.DB.prepare(
+    `select "id", "status", "error", "createdAt", "summary" from "run" where "userId" = ?${
+      before === undefined
+        ? ""
+        : ` and ("createdAt", "id") < (select "createdAt", "id" from "run" where "id" = ? and "userId" = ?)`
+    } order by "createdAt" desc, "id" desc limit ?`,
+  )
+    .bind(userId, ...(before === undefined ? [] : [before, userId]), RUNS_PER_PAGE + 1)
+    .all<Omit<RunOverview, "summary"> & { summary: string | null }>();
+  return {
+    runs: results.slice(0, RUNS_PER_PAGE).map((run) => ({
+      ...run,
+      summary: withoutPrevious(run.summary === null ? null : JSON.parse(run.summary)),
+    })),
+    more: results.length > RUNS_PER_PAGE,
   };
 }
 

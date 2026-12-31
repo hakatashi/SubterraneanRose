@@ -12,7 +12,14 @@ import {
   revokeDevice,
 } from "./devices.ts";
 import type { Env } from "./env.ts";
-import { findRun, MAX_UPLOAD_BYTES, receiveRun, secondsUntilNextDay } from "./runs.ts";
+import {
+  findRun,
+  listRuns,
+  MAX_UPLOAD_BYTES,
+  readRun,
+  receiveRun,
+  secondsUntilNextDay,
+} from "./runs.ts";
 
 type AppEnv = { Bindings: Env; Variables: { userId: string } };
 
@@ -223,6 +230,14 @@ app.get("/api/diagnostics/runs/:id", requireUser, async (c) => {
   return run ? c.json(run) : c.notFound();
 });
 
+app.get("/api/runs", requireUser, async (c) =>
+  c.json(await listRuns(c.env, c.get("userId"), c.req.query("before"))),
+);
+app.get("/api/runs/:id", requireUser, async (c) => {
+  const run = await readRun(c.env, c.get("userId"), c.req.param("id"));
+  return run ? c.json(run) : c.notFound();
+});
+
 // The WebSocket on which the user's pages learn about new runs.
 app.get(
   "/api/notifications",
@@ -240,6 +255,10 @@ app.get(
   (c) => c.env.NOTIFIER.getByName(c.get("userId")).fetch(c.req.raw),
 );
 
+// The build cannot know the IDs, so there is one file for all runs. The page itself asks the API.
+app.get("/runs/:id", (c) =>
+  c.env.ASSETS.fetch(new Request(new URL("/__spa-fallback", c.req.url), c.req.raw)),
+);
 // Pages. Unknown API paths must not reach the static files.
 app.get("*", async (c, next) => {
   const { pathname } = new URL(c.req.url);

@@ -17,6 +17,9 @@ export default function Login() {
             {t("login.signOut")}
           </button>
           <p>
+            <Link to="/runs">{t("runs.title")}</Link>
+          </p>
+          <p>
             <Link to="/devices">{t("devices.title")}</Link>
           </p>
           <Diagnostics />

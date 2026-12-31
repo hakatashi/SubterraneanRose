@@ -5,4 +5,6 @@ export default [
   route("login", "routes/login.tsx"),
   route("device", "routes/device.tsx"),
   route("devices", "routes/devices.tsx"),
+  route("runs", "routes/runs.tsx"),
+  route("runs/:id", "routes/run.tsx"),
 ] satisfies RouteConfig;

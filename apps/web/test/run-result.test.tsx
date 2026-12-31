@@ -1,0 +1,103 @@
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
+import { beforeEach, expect, test } from "vitest";
+import i18n from "../app/i18n.ts";
+import { RunDetail, RunTable } from "../app/run-result.tsx";
+import { analyze } from "../worker/analysis.ts";
+import type { RunResult } from "../worker/runs.ts";
+
+const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url));
+const wasm = new WebAssembly.Module(
+  read("target/wasm32-unknown-unknown/release/subrose_analysis.wasm"),
+);
+const base = { id: "x", status: "done", error: null, createdAt: "2027-01-01T00:00:00Z" } as const;
+
+function analyzed(log: string): RunResult {
+  const result = analyze(wasm, Buffer.from(log));
+  if (result.status !== "ok") {
+    throw new Error(result.status);
+  }
+  return { ...base, summary: result.summary, detail: result.detail };
+}
+const sample = (name: string) =>
+  analyzed(read(`packages/event-format/samples/${name}`).toString("utf8"));
+
+/** The text of every row of the tables, by its first cell. */
+function rows(html: string): Record<string, string[]> {
+  const all = [...html.matchAll(/<tr>(.*?)<\/tr>/g)].map(([, row]) =>
+    [...row!.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(([, cell]) =>
+      cell!.replaceAll(/<[^>]*>/g, ""),
+    ),
+  );
+  return Object.fromEntries(all.map(([first, ...rest]) => [first, rest]));
+}
+const detail = (run: RunResult) => renderToStaticMarkup(<RunDetail run={run} />);
+const list = (run: RunResult) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <RunTable runs={[run]} />
+    </MemoryRouter>,
+  );
+
+beforeEach(() => i18n.changeLanguage("ja"));
+
+test("zero, not passed and unknown look different", () => {
+  const complete = detail(sample("gameover-continue.log"));
+  expect(rows(complete)).toMatchObject({
+    合計: ["2", "2", "1", ""],
+    "th11-1-chapter-1": ["0", "1", "0", ""],
+    "th11-1-midboss-1": ["2", "1", "1", ""],
+    "th11-1-boss-1": ["通過せず", ""],
+  });
+  expect(complete).toContain("ゲームオーバー");
+  expect(complete).not.toContain("欠け");
+
+  const crashed = detail(sample("crashed.log"));
+  expect(rows(crashed)["th11-1-boss-1"]).toEqual(["分からない", ""]);
+  expect(crashed).toContain("異常終了");
+  expect(crashed).toContain("この面には、記録の欠けた所か");
+});
+
+test("missing records and unknown values are shown", () => {
+  const log = read("packages/event-format/samples/gameover-continue.log").toString("utf8");
+  const header = log.slice(0, log.indexOf("\n") + 1);
+  const run = analyzed(
+    `${header}f\t1\t1\t1\necl\t0\t6bc4608d\necl\t1\t052a4afc\nmain\t0\t68240\t1.000\n` +
+      "f\t60\t1\t60\ngap\t9\nmain\t0\t68393\t1.000\nmiss\tlives=2>1\tpower=20\nbomb\nend\ttitle\n",
+  );
+  const partly = "0 以上(求められないミスが 1 回)";
+  expect(rows(detail(run))).toMatchObject({
+    合計: [partly, "1", "1", ""],
+    区間が分からないもの: [partly, "1", "1", ""],
+    "th11-1-chapter-1": ["0", "0", "0", expect.stringContaining("欠けている")],
+  });
+  expect(list(run)).toContain("欠けている");
+  expect(list(sample("damaged.log"))).toContain("欠けている");
+});
+
+test("runs without a result say why", () => {
+  const empty = { ...base, summary: null, detail: null };
+  const pending = { ...empty, status: "pending" } as const;
+  expect(list(pending)).toContain("集計待ち");
+  expect(detail(pending)).toContain("集計待ち");
+  const failed = { ...empty, status: "failed", error: "unsupported_version" } as const;
+  expect(list(failed)).toContain("集計できませんでした");
+  expect(detail(failed)).toContain("まだ対応していません");
+});
+
+test("a result of version 0 does not look like 0 lost bombs", () => {
+  const old = { ...base, summary: { misses: 3, bombs: 4, end: "clear" }, detail: null };
+  expect(rows(detail(old))).toMatchObject({ 分からない: ["3", "4"] });
+  expect(detail(old)).toContain("面と区間ごとの集計がありません");
+});
+
+test("the numbers of a real play are shown for every stage", () => {
+  const html = detail(
+    analyzed(read("packages/analysis/golden/hard-marisa-c.log").toString("utf8")),
+  );
+  expect(html.match(/<h2>.*?<\/h2>/g)).toEqual(
+    [1, 2, 3, 4, 5, 6].map((stage) => `<h2>${stage}面</h2>`),
+  );
+  expect(html).not.toContain("分からない");
+});
