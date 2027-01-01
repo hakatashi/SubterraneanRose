@@ -1,10 +1,12 @@
-// Finds runs whose analysis got stuck or failed, and queues them again (docs/procedures/requeue-runs.md).
-// Usage: node scripts/requeue-runs.ts [--failed] [--send]
+// Finds runs whose analysis got stuck, failed or is outdated, and queues them again (docs/procedures/requeue-runs.md).
+// Usage: node scripts/requeue-runs.ts [--failed] [--outdated] [--send]
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { experimental_readRawConfig } from "wrangler";
+import { ANALYSIS_VERSION } from "../worker/analysis.ts";
 import type { RunMessage } from "../worker/env.ts";
+import { REQUEUE_AFTER } from "../worker/runs.ts";
 
 /** Calls the API of Cloudflare, with a path below the account. With a body, this is a POST request. */
 export type Api = (path: string, body?: object) => Promise<unknown>;
@@ -13,26 +15,28 @@ export interface Target {
   queueName: string;
 }
 export interface FoundRun extends RunMessage {
-  status: "pending" | "failed";
+  status: "pending" | "failed" | "done";
   updatedAt: string;
 }
 
-/** All attempts of an analysis take about 30 seconds. Queues can be late, but queuing a run twice does no harm. */
-export const STUCK_AFTER = 10 * 60 * 1000;
 /** The limit of Queues. */
 const MAX_BATCH = 100;
 
-/** Runs that are still pending after a while. With `failed`, also those that failed for a reason other than their log. */
+/**
+ * Runs that are still pending after a while. With `failed`, also those that failed for a reason other than their log.
+ * With `outdated`, also those whose result, or failure to read the log, is from an older version of the analysis.
+ * Queues can be late, but queuing a run twice does no harm.
+ */
 export async function findRuns(
   api: Api,
   { databaseId }: Target,
-  { failed = false, now = Date.now() } = {},
+  { failed = false, outdated = false, now = Date.now() } = {},
 ): Promise<FoundRun[]> {
   const [answer] = (await api(`/d1/database/${databaseId}/query`, {
     sql: `select "id" as "runId", "userId", "clientRunId", "status", "updatedAt" from "run"
-      where ("status" = 'pending'${failed ? ` or ("status" = 'failed' and "error" = 'internal_error')` : ""})
+      where ("status" = 'pending'${failed ? ` or ("status" = 'failed' and "error" = 'internal_error')` : ""}${outdated ? ` or "analysisVersion" < ?` : ""})
       and "updatedAt" < ? order by "updatedAt"`,
-    params: [new Date(now - STUCK_AFTER).toISOString()],
+    params: [...(outdated ? [ANALYSIS_VERSION] : []), new Date(now - REQUEUE_AFTER).toISOString()],
   })) as { results: FoundRun[] }[];
   return answer!.results;
 }
@@ -92,7 +96,11 @@ async function connect(): Promise<Api> {
 
 if (import.meta.main) {
   const { values } = parseArgs({
-    options: { failed: { type: "boolean" }, send: { type: "boolean" } },
+    options: {
+      failed: { type: "boolean" },
+      outdated: { type: "boolean" },
+      send: { type: "boolean" },
+    },
   });
   const { rawConfig } = experimental_readRawConfig({
     config: fileURLToPath(new URL("../wrangler.jsonc", import.meta.url)),

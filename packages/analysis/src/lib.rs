@@ -14,7 +14,8 @@ use serde::Serialize;
 use stage::{Settings, Stage, StageLog};
 
 /// Version of the definitions. **Raise it with every change of the results**, including those of the section table,
-/// because the details of each version are stored in a place of their own.
+/// because the details of each version are stored in a place of their own, and support for a newer log format, because
+/// only results of older versions are analyzed again. `ANALYSIS_VERSION` in `apps/web` must be the same.
 pub const VERSION: u32 = 1;
 
 #[derive(Debug, Serialize)]

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { type Analysis, analyze } from "../worker/analysis.ts";
+import { ANALYSIS_VERSION, type Analysis, analyze } from "../worker/analysis.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url));
 const wasm = new WebAssembly.Module(
@@ -14,7 +14,7 @@ const section = "th11-1-chapter-1";
 const fight = "th11-1-midboss-1";
 const place = { incomplete: false, hidden: [] };
 const expected: Analysis = {
-  version: 1,
+  version: ANALYSIS_VERSION,
   status: "ok",
   summary: {
     ...counts,

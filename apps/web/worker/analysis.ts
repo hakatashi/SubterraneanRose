@@ -1,3 +1,6 @@
+/** Must be the same as VERSION in packages/analysis. test/analysis.test.ts compares them. */
+export const ANALYSIS_VERSION = 1;
+
 /** What packages/analysis returns. The structs there explain the values. test/analysis.test.ts compares them. */
 export type Analysis = { version: number } & (
   | { status: "ok"; summary: Summary; detail: Detail }
