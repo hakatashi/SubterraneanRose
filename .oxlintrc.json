@@ -1,6 +1,8 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "options": { "typeAware": true },
+  // The prototype is kept exactly as it was shown to choose the design. It is not product code.
+  "ignorePatterns": ["docs/prototype/**"],
   "rules": {
     "eslint/curly": "error",
     // A forgotten await can lose a write without any error.
