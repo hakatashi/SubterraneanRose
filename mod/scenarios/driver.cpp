@@ -137,6 +137,14 @@ void DriveToTitle(const Step& step) {
         Press(step.Is("save") && !g_saved ? 'Z' : 'X');
 }
 
+// Extra is open after a clear with any shot. The title looks at this only when it opens, and then makes a list of the
+// items that the cursor skips. On a PC the driver begins after that, so the list is emptied too. Nothing else is in it.
+void UnlockExtra(uintptr_t menu) {
+    for (int shot = 0; shot < 6; shot++)
+        *reinterpret_cast<volatile uint8_t*>(Ptr(kScoreFile) + 0x2ddf0 + shot) |= 0x10;
+    *reinterpret_cast<volatile int32_t*>(menu + 0xf8) = 0;
+}
+
 // From the title to the start of a stage. The screens keep their last cursor, so it is always read.
 void DriveTitle(const Step& step) {
     const uintptr_t menu = Ptr(kTitleMenu);
@@ -150,6 +158,8 @@ void DriveTitle(const Step& step) {
     if (phase != 2)
         return;  // Still moving.
     const bool practice = step.name == "practice";
+    if (screen == kTitle && step.name == "extra")
+        UnlockExtra(menu);
     if (screen == kTitle)
         Choose(cursor, step.name == "extra" ? 1 : practice ? 2 : step.name == "replay" ? 3 : 0);
     if (screen == kDifficultyScreen && step.name == "extra")
@@ -168,14 +178,6 @@ void DriveTitle(const Step& step) {
         *reinterpret_cast<uint8_t*>(Ptr(kScoreFile) + 0x5b1 + shot * 0x68d4 + (stage + Get(kDifficulty) * 6) * 8) = 1;
         Choose(cursor, stage);
     }
-}
-
-// The title looks at this only when it opens, so it is written before. Extra is open after a clear with any shot.
-void UnlockExtra() {
-    const uintptr_t scores = Ptr(kScoreFile);
-    if (scores && std::any_of(g_steps.begin(), g_steps.end(), [](const Step& s) { return s.name == "extra"; }))
-        for (int shot = 0; shot < 6; shot++)
-            *reinterpret_cast<volatile uint8_t*>(scores + 0x2ddf0 + shot) |= 0x10;
 }
 
 void WriteSeed() { *reinterpret_cast<volatile uint16_t*>(kRandom) = kSeed; }
@@ -415,7 +417,6 @@ BOOL WINAPI OnGetKeyboardState(PBYTE keys) {
     // Until the game has stored the seed in the replay that it records.
     if (!Ptr(kReplay))
         WriteSeed();
-    UnlockExtra();
     if (!g_draw)
         SkipDrawing();
     Trace();
