@@ -5,6 +5,7 @@
 #include <string>
 
 #include "game.h"
+#include "replay.h"
 #include "rows.h"
 #include "runs.h"
 
@@ -20,6 +21,9 @@ public:
     // Hands the rows to Windows, if the last time was long enough ago. What Windows has is not lost if the game
     // crashes.
     void Flush(bool now = false);
+    // Writes the replay of the current run, or of the one that has just ended. Call it after the frame of the copy has
+    // been added.
+    void SaveReplay(const ReplayCopy& copy);
     // Ends the run, if there is one. `reason` is used if nothing better is known.
     void Finish(const char* reason);
 

@@ -9,6 +9,7 @@
 #include "../shared/abort.h"
 #include "../shared/host.h"
 #include "game.h"
+#include "replay.h"
 #include "ring.h"
 #include "sender.h"
 #include "writer.h"
@@ -28,8 +29,10 @@ void(__cdecl* g_healthy)();
 std::atomic<Present> g_present;
 std::atomic<int> g_frames;
 
-Ring<Frame, 4096> g_ring;  // More than a minute at 60 frames per second.
-Writer* g_writer;          // Never deleted, because the writer thread may use it until the process ends.
+Ring<Frame, 4096> g_ring;       // More than a minute at 60 frames per second.
+Ring<ReplayCopy, 2> g_replays;  // Given to the writer before the frame that they belong to.
+ReplaySchedule g_schedule;
+Writer* g_writer;  // Never deleted, because the writer thread may use it until the process ends.
 std::atomic<bool> g_writing;
 int64_t g_tick, g_frequency;
 bool g_dropped, g_missed_end;
@@ -43,6 +46,19 @@ LONG CALLBACK NoteCrash(EXCEPTION_POINTERS* e) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+void CopyReplay(const Frame& f) {
+    const ReplayWanted wanted = g_schedule.Add(f);
+    if (wanted == ReplayWanted::kNothing)
+        return;
+    // If the writer is too slow, this is tried again in the next frame.
+    ReplayCopy* const copy = g_replays.Next();
+    if (!copy)
+        return;
+    if (g_game->copy_replay(f, wanted == ReplayWanted::kFinished, *copy))
+        g_replays.Push();
+    g_schedule.Done(wanted);
+}
+
 void Capture() {
     g_tick++;
     Frame* const f = g_ring.Next();
@@ -53,6 +69,7 @@ void Capture() {
         g_game->read(lost);
         g_dropped = true;
         g_missed_end |= lost.leaving;
+        g_schedule.Add(lost);
         return;
     }
     LARGE_INTEGER now;
@@ -64,6 +81,7 @@ void Capture() {
     f->missed_end = g_missed_end;
     g_dropped = g_missed_end = false;
     g_game->read(*f);
+    CopyReplay(*f);
     g_ring.Push();
 }
 
@@ -87,6 +105,11 @@ void Drain(bool may_begin) {
         KeepFrame(*f);
 #endif
         g_writer->Add(*f, may_begin);
+        const ReplayCopy* const replay = g_replays.Front();
+        if (replay && replay->tick == f->tick) {
+            g_writer->SaveReplay(*replay);
+            g_replays.Pop();
+        }
         g_ring.Pop();
     }
 }

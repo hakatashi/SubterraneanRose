@@ -24,7 +24,7 @@ $(B)/%.exe: tests/%.cpp $(wildcard src/*/*.h) Makefile
 	@mkdir -p $(B)
 	$(CXX) $(CXXFLAGS) -municode $(LDFLAGS) -o $@ $(filter %.cpp,$^) $(LIBS)
 
-$(B)/rows_test.exe: src/recorder/rows.cpp src/recorder/ecl.cpp src/recorder/runs.cpp src/recorder/sender.cpp src/recorder/writer.cpp
+$(B)/rows_test.exe: src/recorder/rows.cpp src/recorder/ecl.cpp src/recorder/runs.cpp src/recorder/replay.cpp src/recorder/sender.cpp src/recorder/writer.cpp
 $(B)/rows_test.exe: LIBS := -lbcrypt
 
 # The recorder with measurements (src/recorder/measure.h). In its own folder, because it must never be distributed.

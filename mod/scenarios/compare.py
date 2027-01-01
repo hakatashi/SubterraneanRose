@@ -4,6 +4,7 @@
 Usage:
   compare.py A B            two runs of the same scenario
   compare.py --replay A B   a play (A) and the playback of its replay (B)
+  compare.py --partial A B  a play (A) and the playback of a replay that was saved before its end (B)
   compare.py --killed A B   two runs that ended with a kill, so the last seconds may be missing
 
 The files are event logs (packages/event-format), or the trace.log of the driver, which has the same format.
@@ -23,6 +24,7 @@ HEADER_NOT_REPRODUCIBLE = {"run", "previous", "started"}
 HEADER_IN_REPLAY = {"game", "exe", "mod", "difficulty", "character", "shot", "power", "score_unit", "sample"}
 MAX_REPLAY_TAIL = 180  # The game keeps recording for about 120 frames while the menu after a clear is open.
 SAMPLED = {"f", "sample", "boss_hp", "timer", "keys"}  # All that may be in that tail. A miss must never be ignored.
+MAX_PARTIAL_TAIL = 720  # The recorder saves the replay every 600 frames, and its log may be a second behind.
 MAX_LOST_TAIL = 120  # The recorder writes to the file about once a second.
 MAX_SHOWN = 10
 
@@ -60,6 +62,9 @@ def close_enough(a, b, sample):
 
 def compare(a, b, mode="same"):
     """Return a list of differences. It is empty if the records are equal."""
+    partial = mode == "partial"
+    if partial:
+        mode = "replay"
     (header_a, a), (header_b, b) = read(a), read(b)
     keys = header_a.keys() | header_b.keys()
     keys = keys & HEADER_IN_REPLAY if mode == "replay" else keys - HEADER_NOT_REPRODUCIBLE
@@ -101,9 +106,11 @@ def compare(a, b, mode="same"):
     if len(a) != len(b):
         end_a, end_b = a[-1][0], b[-1][0]
         allowed = {"same": -1, "replay": MAX_REPLAY_TAIL, "killed": MAX_LOST_TAIL}[mode]
+        if partial:
+            allowed = MAX_PARTIAL_TAIL if len(a) > len(b) else -1
         if None in (end_a, end_b) or end_a[0] != end_b[0] or abs(end_a[1] - end_b[1]) > allowed:
             found.append(f"different ends: {len(a)} rows until {end_a} / {len(b)} rows until {end_b}")
-        elif mode == "replay":
+        elif mode == "replay" and not partial:
             rest = max(a, b, key=len)[min(len(a), len(b)) :]
             found += [f"only in one record: {at} {' '.join(row)}" for at, row in rest if row[0] not in SAMPLED][
                 :MAX_SHOWN
@@ -116,6 +123,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--replay", action="store_const", const="replay", dest="mode")
     group.add_argument("--killed", action="store_const", const="killed", dest="mode")
+    group.add_argument("--partial", action="store_const", const="partial", dest="mode")
     parser.add_argument("a")
     parser.add_argument("b")
     args = parser.parse_args()

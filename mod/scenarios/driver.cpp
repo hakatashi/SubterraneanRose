@@ -6,7 +6,7 @@
 //   THROSE_SCENARIO_DRAW   1 to draw the screen, which is much slower without a GPU
 //
 // It also writes to the memory of the game: the seed of the random numbers, so that every run is the same,
-// the unlocked stages of the practice mode, and the code that decides hits (steps "god" and "mortal").
+// the unlocked stages of the practice mode and Extra, and the code that decides hits (steps "god" and "mortal").
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -116,21 +116,25 @@ enum TitleScreen {
 };
 
 // Through the ending and the screens after it, until the title takes input.
-void DriveToTitle() {
+void DriveToTitle(const Step& step) {
     const uintptr_t menu = Ptr(kTitleMenu);
     if (!menu) {
         Press('Z');
         return;
     }
-    if (Get(menu + 0x20) != 2)
+    const int screen = Get(menu + 0x1c), phase = Get(menu + 0x20);
+    if (screen == kSaveScreen && phase == 3) {  // The name of the replay.
+        Press('Z');
+        g_saved = true;
+    }
+    if (phase != 2)
         return;  // Still moving.
-    const int screen = Get(menu + 0x1c);
     if (screen == kTitle)
         Next();
     if (screen == kNameScreen)
         Press('Z');  // Fills the name, after which the cursor is at the end.
     if (screen == kSaveScreen)
-        Press('X');
+        Press(step.Is("save") && !g_saved ? 'Z' : 'X');
 }
 
 // From the title to the start of a stage. The screens keep their last cursor, so it is always read.
@@ -147,8 +151,10 @@ void DriveTitle(const Step& step) {
         return;  // Still moving.
     const bool practice = step.name == "practice";
     if (screen == kTitle)
-        Choose(cursor, practice ? 2 : step.name == "replay" ? 3 : 0);
-    if (screen == kDifficultyScreen)
+        Choose(cursor, step.name == "extra" ? 1 : practice ? 2 : step.name == "replay" ? 3 : 0);
+    if (screen == kDifficultyScreen && step.name == "extra")
+        Press('Z');  // There is nothing to choose.
+    else if (screen == kDifficultyScreen)
         Choose(cursor, 1);
     if (screen == kCharacterScreen)
         Choose(cursor, g_shot / 3, VK_RIGHT);
@@ -162,6 +168,14 @@ void DriveTitle(const Step& step) {
         *reinterpret_cast<uint8_t*>(Ptr(kScoreFile) + 0x5b1 + shot * 0x68d4 + (stage + Get(kDifficulty) * 6) * 8) = 1;
         Choose(cursor, stage);
     }
+}
+
+// The title looks at this only when it opens, so it is written before. Extra is open after a clear with any shot.
+void UnlockExtra() {
+    const uintptr_t scores = Ptr(kScoreFile);
+    if (scores && std::any_of(g_steps.begin(), g_steps.end(), [](const Step& s) { return s.name == "extra"; }))
+        for (int shot = 0; shot < 6; shot++)
+            *reinterpret_cast<volatile uint8_t*>(scores + 0x2ddf0 + shot) |= 0x10;
 }
 
 void WriteSeed() { *reinterpret_cast<volatile uint16_t*>(kRandom) = kSeed; }
@@ -186,7 +200,15 @@ void DriveMenu(const Step& step, int state, int cursor) {
         if (!state)
             Press(VK_ESCAPE);
         if (state == 3)
-            g_chosen = Choose(cursor, step.Is("title") ? 1 : step.Is("retry") ? 3 : 0);
+            g_chosen = Choose(cursor, step.Is("title") ? 1 : save ? 2 : step.Is("retry") ? 3 : 0) && !save;
+        if (state == 9)
+            Press(g_saved ? 'X' : 'Z');  // The list of replays, after which the game goes to the title.
+        if (state == 10) {               // The name.
+            Press('Z');
+            g_saved = true;
+        }
+        if (state == 4 && g_saved)
+            g_chosen = true;
         return;
     }
     // Messages and questions that come before the menu.
@@ -305,7 +327,7 @@ void Drive() {
     const uintptr_t menu = Ptr(kPauseMenu);
     const int state = menu ? Get(menu + 4) : 0;
     const bool playing = Ptr(kGame) && Ptr(kPlayer) && Get(kFrame) > 0;
-    if (step.name == "start" || step.name == "practice" || step.name == "replay") {
+    if (step.name == "start" || step.name == "extra" || step.name == "practice" || step.name == "replay") {
         if (playing)
             Next();
         else
@@ -318,7 +340,7 @@ void Drive() {
         if (playing)
             DriveBomb(step.Number(0));
     } else if (step.name == "title") {
-        DriveToTitle();
+        DriveToTitle(step);
     } else if (step.name == "ending") {
         if (Get(kNextMode) == 15)
             Next();
@@ -393,6 +415,7 @@ BOOL WINAPI OnGetKeyboardState(PBYTE keys) {
     // Until the game has stored the seed in the replay that it records.
     if (!Ptr(kReplay))
         WriteSeed();
+    UnlockExtra();
     if (!g_draw)
         SkipDrawing();
     Trace();

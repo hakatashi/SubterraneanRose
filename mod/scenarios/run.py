@@ -17,6 +17,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import rpy
 from compare import compare
 
 HERE = Path(__file__).resolve().parent
@@ -28,11 +29,15 @@ MAX_STARTS = 4
 CRASH = "exit 0xc0000005"
 EXITS = {"close": "exit 0x0", "kill": "exit 0x9", "crash": "exit 0x3"}
 UNFINISHED = ("kill", "crash")  # Steps after which the log has no end.
+PLAYBACK = "replay replay-end close"
 
 # Each scenario is a list of sessions. A session is one start of the game. If there are two,
 # the second plays back the replay that the first one saved.
 SCENARIOS = {
-    "full": ["god start ending title start until:1:300 pause:title close"],
+    "full": ["god start ending title:save start until:1:300 pause:title close"],
+    "extra": ["god extra clear:save clear:title close"],
+    "extra-retry": ["god extra clear:retry until:7:300 pause:title close"],
+    "extra-continue": ["extra over:continue until:7:900 pause:title close"],
     "practice": ["god practice:1 clear:title close"],
     "replay": ["start over:save over:title close", "replay replay-end close"],
     "replay-practice": ["god practice:1 clear:save clear:title close", "god replay replay-end close"],
@@ -46,6 +51,7 @@ SCENARIOS = {
     "bomb-replay": ["practice:2 until:2:300 bomb:3 clear:save clear:title close", "replay replay-end close"],
     **{f"bomb-{i}": [f"shot:{i} practice:2 until:2:300 bomb:3 until:2:4000 pause:title close"] for i in range(1, 6)},
     "quit": ["start until:1:900 pause:title close"],
+    "pause-save": ["start until:1:900 pause:save close"],
     "close": ["start until:1:900 close"],
     "kill": ["start until:1:900 kill"],
     "crash": ["start until:1:900 crash"],
@@ -54,6 +60,9 @@ SCENARIOS = {
 # The runs in the logs of each session: the kind, how it ended, and what was chosen in the menu.
 RUNS = {
     "full": [["full clear -", "full title title"]],
+    "extra": [["full clear title"]],
+    "extra-retry": [["full clear retry", "full title title"]],
+    "extra-continue": [["full gameover continue", "full title title"]],
     "practice": [["practice clear title"]],
     "replay": [["full gameover title"], ["replay gameover -"]],
     "replay-practice": [["practice clear title"], ["replay unknown -"]],
@@ -65,9 +74,31 @@ RUNS = {
     "bomb-replay": [["practice gameover title"], ["replay gameover -"]],
     **{f"bomb-{i}": [["practice title title"]] for i in range(1, 6)},
     "quit": [["full title title"]],
+    "pause-save": [["full title title"]],
     "close": [["full exit -"]],
     "kill": [["full - -"]],
     "crash": [["full - -"]],
+}
+
+# The replays of the recorder that are played back afterwards: the number of the run in the first session, the steps,
+# and the run that the playback must give. What the play did with the code that decides hits has to be done again.
+PLAYBACKS = {
+    "full": [(0, "god " + PLAYBACK, "replay unknown -")],
+    "extra": [(0, "god " + PLAYBACK, "replay unknown -")],
+    "extra-continue": [(0, PLAYBACK, "replay gameover -"), (1, PLAYBACK, "replay unknown -")],
+    "practice": [(0, "god " + PLAYBACK, "replay unknown -")],
+    "gameover": [(0, PLAYBACK, "replay gameover -")],
+    "practice-gameover": [(0, PLAYBACK, "replay gameover -"), (1, PLAYBACK, "replay unknown -")],
+    "retry": [(0, PLAYBACK, "replay unknown -"), (1, PLAYBACK, "replay gameover -")],
+    "continue-stage2": [
+        (0, "god replay until:2:300 mortal replay-end close", "replay gameover -"),
+        (1, PLAYBACK, "replay unknown -"),
+    ],
+    "quit": [(0, PLAYBACK, "replay unknown -")],
+    "pause-save": [(0, PLAYBACK, "replay unknown -")],
+    "close": [(0, PLAYBACK, "replay unknown -")],
+    "kill": [(0, PLAYBACK, "replay unknown -")],
+    "crash": [(0, PLAYBACK, "replay unknown -")],
 }
 
 
@@ -205,6 +236,52 @@ def describe(log):
     return f"{header['kind']} {last['end']} {last['choice']}", header["run"], header.get("previous")
 
 
+def auto_replay(log):
+    """Return the path of the replay that the recorder should have saved with a log, and whether it is complete."""
+    _, end, _ = describe(log.read_bytes())[0].split(" ")
+    complete = end not in ("exit", "-")
+    return log.with_suffix(".rpy" if complete else ".partial.rpy"), complete
+
+
+def check_replays(out):
+    """Return the problems of the replays that the recorder has saved in one session."""
+    expected, problems = set(), []
+    for log in records(out)[1:]:
+        if describe(log.read_bytes())[0].startswith("replay "):
+            continue
+        path, _ = auto_replay(log)
+        expected.add(path)
+        try:
+            rpy.read(path.read_bytes())
+        except (OSError, ValueError) as e:
+            problems.append(f"{path.name}: {e}")
+    others = {p for p in (out / "throse").rglob("*") if ".rpy" in p.name} - expected
+    problems += [f"{p.name} should not be there" for p in sorted(others)]
+    # In the scenarios that save a replay in the game, this is always the one of the first run.
+    saved = out / "replay" / "th11_01.rpy"
+    if not problems and expected and saved.exists():
+        ours = auto_replay(records(out)[1])[0]
+        problems += [f"{ours.name}: {d}" for d in rpy.differences(ours.read_bytes(), saved.read_bytes())]
+    return problems
+
+
+def compare_replays(a, b):
+    """Compare the replays of two sessions with the same steps. How many frames a partial one has is up to chance."""
+    found = []
+    for log_a, log_b in zip(records(a)[1:], records(b)[1:], strict=True):
+        if describe(log_a.read_bytes())[0].startswith("replay "):
+            continue
+        (path_a, complete), (path_b, _) = auto_replay(log_a), auto_replay(log_b)
+        if complete:
+            stages = [
+                {n: (head, inputs) for n, (head, inputs, _) in rpy.read(p.read_bytes())[1].items()}
+                for p in (path_a, path_b)
+            ]
+            if stages[0] != stages[1]:
+                found.append(f"{path_a} and {path_b} are different")
+    return found
+
+
 def records(session):
     """The records to compare: what the driver saw, and the logs of the recorder in the order of their IDs."""
     return [session / "trace.log"] + sorted((session / "throse").rglob("*.log"))
@@ -223,9 +300,9 @@ def compare_sessions(a, b, mode):
     return found
 
 
-def run_turn(config, build, folder, sessions, options, slots):
+def run_turn(config, build, folder, sessions, options, slots, replay=None):
     """Play all sessions once, each with the runs that are expected. Return the problems and the notes."""
-    notes, replay = [], None
+    notes = []
     for i, (steps, runs) in enumerate(sessions, 1):
         out = folder / str(i)
         # th11 sometimes crashes on Wine while it reads its data, with or without our DLLs.
@@ -239,10 +316,27 @@ def run_turn(config, build, folder, sessions, options, slots):
             notes.append(f"{folder.name}/{i}: crashed before the first stage, started again")
             shutil.move(out, out.with_name(f"{i}-crash{start}"))
         problems = check(out, steps, printed, runs, (build / "throse-sender.exe").exists())
+        problems = problems or check_replays(out)
         if problems:
             return [f"{folder.name}/{i}: {p}" for p in problems], notes
         replay = out / "replay"
     return [], notes
+
+
+def play_back(config, build, folder, number, session, options, slots):
+    """Play a replay that the recorder has saved in the first session of a scenario, and compare the records."""
+    log = records(folder / "1" / "1")[1 + number]
+    path, complete = auto_replay(log)
+    turn = folder / f"playback-{number}"
+    replay = turn / "replay"
+    replay.mkdir(parents=True)
+    shutil.copy(path, replay / "th11_01.rpy")
+    problems, notes = run_turn(config, build, turn, [session], options, slots, replay)
+    if not problems:
+        played = records(turn / "1")[1]
+        found = compare(log.read_bytes(), played.read_bytes(), "replay" if complete else "partial")
+        problems = [f"{path} and its playback {played}: {d}" for d in found]
+    return problems, notes
 
 
 def run_scenario(config, build, folder, options, slots):
@@ -258,9 +352,15 @@ def run_scenario(config, build, folder, options, slots):
         for i, steps in enumerate(sessions, 1):
             mode = "killed" if steps.endswith(UNFINISHED) else "same"
             problems += compare_sessions(first / str(i), second / str(i), mode)
+            problems += compare_replays(first / str(i), second / str(i))
         if len(sessions) == 2:
             for turn in (first, second):
                 problems += compare_sessions(turn / "1", turn / "2", "replay")
+    if not problems:
+        for number, steps, expected_run in PLAYBACKS.get(folder.name, []):
+            found, more = play_back(config, build, folder, number, (steps, [expected_run]), options, slots)
+            problems += found
+            notes += more
     return problems, notes, time.time() - begun
 
 

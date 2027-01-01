@@ -95,6 +95,12 @@ void ReadMenu(Frame& f) {
         f.choice = item == 2 ? Choice::kRetry : Choice::kTitle;
 }
 
+// After a clear of Extra (stage 7), the game changes the number to 8, and leaves it so while its menu is open.
+int32_t ReadStage(uintptr_t at) {
+    const int32_t stage = g_memory.Get(at).value_or(0);
+    return stage == 8 ? 7 : stage;
+}
+
 void ReadEnemies(uintptr_t enemies, Frame& f) {
     for (int i = 0; i < kBossSlots; i++)
         if (const uintptr_t boss = g_memory.Pointer(enemies + 0x1c + 4 * i))
@@ -121,7 +127,7 @@ void ReadTh11(Frame& f) {
     f.ending = f.mode == kEndingMode;
     f.leaving = f.title || f.ending || f.mode == kRetryMode || f.mode == kReplayAgainMode || f.mode == kContinueMode;
     f.flags = m.Get(kFlags);
-    f.stage = m.Get(kStage).value_or(0);
+    f.stage = ReadStage(kStage);
     f.stage_frame = m.Get(kStageFrame).value_or(0);
     const uintptr_t game = m.Pointer(kGameThread), player = m.Pointer(kPlayer), enemies = m.Pointer(kEnemies);
     f.replay = game && m.Get(game + 0x74) == 1;
@@ -135,7 +141,7 @@ void ReadTh11(Frame& f) {
         return;
 
     f.practice = f.flags.value_or(0) & kPracticeFlag;
-    f.first_stage = m.Get(kFirstStage) == f.stage;
+    f.first_stage = ReadStage(kFirstStage) == f.stage;
     f.difficulty = m.Get(kDifficulty);
     f.character = m.Get(kCharacter);
     f.shot = m.Get(kShot);
