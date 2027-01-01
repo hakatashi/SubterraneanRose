@@ -1347,7 +1347,7 @@ GitHub のマイルストーンを4つ置く。**M2 の完了を MVP の完成�
 | --- | --- | --- |
 | 開発機の Wine | 変更のたび | 自動操作でのシナリオ、実プレイとリプレイの記録の一致 |
 | GitHub Actions(Linux・Windows) | 変更のたび | 単体テスト、送信プログラム、ゲームを使わない DLL の読み込み |
-| 開発者の Windows PC の専用ランナー | 主要な機能ごと | 実 GPU での動作、thcrap・thprac との同居 |
+| 開発者の Windows PC の専用ランナー | Wine では分からないことに影響する変更([基準](procedures/windows-runner.md#いつ使うか)) | 実 GPU での動作、thcrap・thprac との同居 |
 | EC2 の Windows | リリース前。必要になってから作る | まっさらな環境での導入と削除、Defender の反応 |
 
 - **ゲームを使う検証を公開の CI に載せてはならない。** ゲームデータを置けないためである
