@@ -1,4 +1,4 @@
-import { analyze, type Detail, type Summary } from "./analysis.ts";
+import { ANALYSIS_VERSION, analyze, type Detail, type Summary } from "./analysis.ts";
 import type { Env, RunMessage } from "./env.ts";
 
 /** Must be the same as max_retries in wrangler.jsonc. */
@@ -10,6 +10,8 @@ export const MAX_DAILY_BYTES = 50_000_000;
 /** A small file can expand to more than the memory of the Worker. */
 const MAX_LOG_BYTES = 32_000_000;
 const DAY = 24 * 60 * 60 * 1000;
+/** How long a run that did not change is left alone before it is queued again. All attempts of an analysis take about 30 seconds. */
+export const REQUEUE_AFTER = 10 * 60 * 1000;
 
 export interface RunRow {
   status: "pending" | "done" | "failed";
@@ -193,8 +195,38 @@ export async function readRun(env: Env, userId: string, id: string): Promise<Run
   if (!run) {
     return null;
   }
+  if (run.analysisVersion !== null && run.analysisVersion < ANALYSIS_VERSION) {
+    try {
+      await reanalyze(env, { runId: id, userId, clientRunId: run.clientRunId });
+    } catch (e) {
+      // The old result can still be shown, and a view after REQUEUE_AFTER tries again.
+      console.error("Could not queue an outdated run", e);
+    }
+  }
   const { status, error, createdAt, summary, detail } = run;
   return { id, status, error, createdAt, summary: withoutPrevious(summary), detail };
+}
+
+/**
+ * Queues a run whose result is from an older version, unless that was done recently. Only "updatedAt" changes, so
+ * the old result stays visible until there is a new one.
+ */
+async function reanalyze(env: Env, run: RunMessage): Promise<void> {
+  const now = Date.now();
+  // The condition is part of the update, so that of several views at the same time only one queues the run.
+  const { meta } = await env.DB.prepare(
+    `update "run" set "updatedAt" = ? where "id" = ? and "analysisVersion" < ? and "updatedAt" < ?`,
+  )
+    .bind(
+      new Date(now).toISOString(),
+      run.runId,
+      ANALYSIS_VERSION,
+      new Date(now - REQUEUE_AFTER).toISOString(),
+    )
+    .run();
+  if (meta.changes) {
+    await env.QUEUE.send(run);
+  }
 }
 
 export const RUNS_PER_PAGE = 50;
@@ -229,14 +261,21 @@ export async function processRun(
   run: RunMessage,
   attempts: number,
 ): Promise<void> {
+  const before = await env.DB.prepare(`select "status" from "run" where "id" = ?`)
+    .bind(run.runId)
+    .first<Pick<RunRow, "status">>();
+  // Analyzing a run again must not announce it as a new one.
+  const notify = before?.status === "pending";
+
   // Running out of CPU time or memory kills the Worker without a chance to record it. So the last attempt
-  // records the failure first, and replaces it if it succeeds. The result of an earlier analysis stays.
+  // records the failure first, and replaces it if it succeeds. The result of an earlier analysis stays,
+  // and so does an earlier reason for a failure, because it tells whether a new version can help.
   if (attempts > MAX_RETRIES) {
     await finish(
       env,
       run,
       { status: "failed", error: "internal_error", summary: null, analysisVersion: null },
-      { keepDone: true },
+      { notify, replaces: ["pending"] },
     );
   }
 
@@ -245,13 +284,15 @@ export async function processRun(
     throw new Error("The log of a queued run is missing");
   }
   const log = await decompress(stored.body);
+  // A result that an older version could get is worth more than the failure of this one.
+  const failure = { notify, replaces: ["pending", "failed"] } as const;
   if (!log) {
-    return finish(env, run, {
-      status: "failed",
-      error: "too_large",
-      summary: null,
-      analysisVersion: null,
-    });
+    return finish(
+      env,
+      run,
+      { status: "failed", error: "too_large", summary: null, analysisVersion: null },
+      failure,
+    );
   }
 
   const result = analyze(module, log);
@@ -263,38 +304,53 @@ export async function processRun(
     status: result.status,
   });
   if (result.status !== "ok") {
-    // Trying again would not help. The log stays, so that it can be analyzed after an update.
+    // Trying again would not help. The log stays, so that a newer version can analyze it.
     const error = result.status === "invalid" ? "invalid_log" : result.status;
-    return finish(env, run, {
-      status: "failed",
-      error,
-      summary: null,
-      analysisVersion: result.version,
-    });
+    return finish(
+      env,
+      run,
+      { status: "failed", error, summary: null, analysisVersion: result.version },
+      failure,
+    );
   }
   await env.BUCKET.put(key(run, detailName(result.version)), JSON.stringify(result.detail), {
     httpMetadata: { contentType: "application/json" },
   });
-  await finish(env, run, {
-    status: "done",
-    error: null,
-    summary: JSON.stringify(result.summary),
-    analysisVersion: result.version,
-  });
+  await finish(
+    env,
+    run,
+    {
+      status: "done",
+      error: null,
+      summary: JSON.stringify(result.summary),
+      analysisVersion: result.version,
+    },
+    { notify, replaces: ["pending", "failed", "done"] },
+  );
 }
 
+/** Does nothing if the status of the run is not one of `replaces`. */
 async function finish(
   env: Env,
   { userId, runId }: RunMessage,
   row: RunRow,
-  { keepDone = false } = {},
+  { notify, replaces }: { notify: boolean; replaces: readonly RunRow["status"][] },
 ): Promise<void> {
   const { meta } = await env.DB.prepare(
-    `update "run" set "status" = ?, "error" = ?, "summary" = ?, "analysisVersion" = ?, "updatedAt" = ? where "id" = ?${keepDone ? ` and "status" <> 'done'` : ""}`,
+    `update "run" set "status" = ?, "error" = ?, "summary" = ?, "analysisVersion" = ?, "updatedAt" = ?
+     where "id" = ? and "status" in (${replaces.map(() => "?").join(", ")})`,
   )
-    .bind(row.status, row.error, row.summary, row.analysisVersion, new Date().toISOString(), runId)
+    .bind(
+      row.status,
+      row.error,
+      row.summary,
+      row.analysisVersion,
+      new Date().toISOString(),
+      runId,
+      ...replaces,
+    )
     .run();
-  if (!meta.changes) {
+  if (!meta.changes || !notify) {
     return;
   }
   try {

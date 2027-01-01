@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { gzipSync } from "node:zlib";
 import { beforeEach, expect, test, vi } from "vitest";
-import { type Api, findRuns, requeue, STUCK_AFTER } from "../scripts/requeue-runs.ts";
+import { type Api, findRuns, requeue } from "../scripts/requeue-runs.ts";
+import { ANALYSIS_VERSION } from "../worker/analysis.ts";
 import app from "../worker/app.ts";
 import type { Env, RunMessage } from "../worker/env.ts";
 import {
@@ -11,6 +12,7 @@ import {
   MAX_RETRIES,
   MAX_UPLOAD_BYTES,
   processRun,
+  REQUEUE_AFTER,
   RUNS_PER_PAGE,
   secondsUntilNextDay,
 } from "../worker/runs.ts";
@@ -180,7 +182,7 @@ test("a log is stored, analyzed and announced", async () => {
   expect(await read()).toMatchObject({
     status: "done",
     error: null,
-    analysisVersion: 1,
+    analysisVersion: ANALYSIS_VERSION,
     summary: { end: "gameover", misses: 2, bombs: 1 },
     detail: { stages: [{ stage: 1, misses: 2, bombs: 1 }] },
   });
@@ -399,7 +401,7 @@ const target = { databaseId: "db", queueName: "runs" };
 let batches: number[];
 const api: Api = async (path, body) => {
   if (path === "/d1/database/db/query") {
-    const { sql, params } = body as { sql: string; params: string[] };
+    const { sql, params } = body as { sql: string; params: (string | number)[] };
     return [{ results: db.prepare(sql).all(...params) }];
   }
   if (path.startsWith("/queues?")) {
@@ -413,7 +415,7 @@ const api: Api = async (path, body) => {
   return {};
 };
 beforeEach(() => void (batches = []));
-const later = () => Date.now() + STUCK_AFTER + 1000;
+const later = () => Date.now() + REQUEUE_AFTER + 1000;
 
 test("a run that stayed pending because the database was down is found and analyzed", async () => {
   await send(sample("gameover-continue.log"));
@@ -479,6 +481,112 @@ test("a run that failed for an internal reason can be analyzed after the cause i
     summary: { end: "gameover" },
     detail: { stages: [{ stage: 1 }] },
   });
+});
+
+/** As if an older version had analyzed the run of this user a while ago. */
+const age = (user = "allowed") => {
+  objects.set(
+    `runs/${user}/${ID}/detail-v0.json`,
+    Buffer.from(JSON.stringify({ stages: [], old: true })),
+  );
+  db.prepare(
+    `update "run" set "analysisVersion" = 0, "updatedAt" = '2026-01-01T00:00:00.000Z',
+     "summary" = case "status" when 'done' then '{"old":true}' end where "userId" = ?`,
+  ).run(user);
+};
+const old = { status: "done", summary: { old: true }, detail: { old: true } };
+
+test("seeing an outdated run analyzes it again, without announcing it", async () => {
+  await send(sample("gameover-continue.log"));
+  const [message] = queue;
+  await work();
+  const path = `/api/runs/${idOf("allowed")}`;
+  const current = await page(path);
+  await page(path);
+  expect(queue).toEqual([]);
+
+  age();
+  // Another person does not see it.
+  expect(await page(path, "second")).toBe(404);
+  expect(queue).toEqual([]);
+  // The old result is there until the new one is, and several views queue the run only once.
+  expect(await Promise.all([page(path), page(path)])).toMatchObject([old, old]);
+  expect(await page(path)).toMatchObject(old);
+  expect(queue).toEqual([message]);
+  await work();
+  expect(await page(path)).toEqual(current);
+  expect(await read()).toMatchObject({ analysisVersion: ANALYSIS_VERSION });
+  expect(queue).toEqual([]);
+  expect(notices).toHaveLength(1);
+});
+
+test("an outdated run stays visible if it cannot be queued or analyzed, and is tried again later", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await send(sample("gameover-continue.log"));
+  await work();
+  age();
+  const path = `/api/runs/${idOf("allowed")}`;
+  const { QUEUE } = env;
+  env.QUEUE = {
+    send: async () => {
+      throw new Error("down");
+    },
+  } as unknown as Env["QUEUE"];
+  expect(await page(path)).toMatchObject(old);
+  env.QUEUE = QUEUE;
+
+  // No matter whether the analysis breaks off or cannot read the log any more.
+  for (const log of [Buffer.from("not gzip"), sample("not-a-log.log")]) {
+    age();
+    expect(await page(path)).toMatchObject(old);
+    expect(queue).toHaveLength(1);
+    objects.set(PATH, new Uint8Array(log));
+    await work(MAX_RETRIES + 1).catch(() => {});
+    expect(await page(path)).toMatchObject(old);
+    expect(queue).toEqual([]);
+  }
+});
+
+test("a log that was too new is analyzed again when seen after an update", async () => {
+  const path = () => `/api/runs/${idOf("allowed")}`;
+  await send(sample("newer-version.log"));
+  await work();
+  expect(await page(path())).toMatchObject({ status: "failed", error: "unsupported_version" });
+  expect(queue).toEqual([]);
+  age();
+  await page(path());
+  expect(queue).toHaveLength(1);
+
+  // An internal error must not hide that a new version can help.
+  objects.delete(PATH);
+  await expect(work(MAX_RETRIES + 1)).rejects.toThrow();
+  expect(await page(path())).toMatchObject({ error: "unsupported_version" });
+
+  age();
+  await page(path());
+  // As if this version could read it.
+  objects.set(PATH, new Uint8Array(sample("gameover-continue.log")));
+  await work();
+  expect(await page(path())).toMatchObject({ status: "done", summary: { end: "gameover" } });
+  expect(notices).toHaveLength(1);
+});
+
+test("the script finds the outdated runs that nobody looked at", async () => {
+  await send(sample("gameover-continue.log"));
+  await send(sample("newer-version.log"), { user: "second" });
+  await work();
+  const now = later();
+  expect(await findRuns(api, target, { outdated: true, now })).toEqual([]);
+  age("allowed");
+  age("second");
+  expect(await findRuns(api, target, { failed: true, now })).toEqual([]);
+  const runs = await findRuns(api, target, { outdated: true, now });
+  expect(runs.map((r) => r.status).sort()).toEqual(["done", "failed"]);
+  await requeue(api, target, runs);
+  await work();
+  expect(await read()).toMatchObject({ summary: { end: "gameover" } });
+  expect(await findRuns(api, target, { outdated: true, now })).toEqual([]);
+  expect(notices).toHaveLength(2);
 });
 
 test("many runs are queued again in batches", async () => {
