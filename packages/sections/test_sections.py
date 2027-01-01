@@ -93,6 +93,31 @@ class SectionsTest(unittest.TestCase):
                 for at in stage["chapterMarks"] + [at for at, _ in f["calls"]]:
                     self.assertTrue(begin <= at < end)
 
+    def test_life_pieces(self):
+        for table in self.tables():
+            # Of the attacks that depend on the difficulty or the shot type, a run only has one.
+            counts = []
+            for stage in table["stages"]:
+                order = [s["id"] for s in stage["sections"]]
+                kinds = {s["id"]: s["kind"] for s in stage["sections"]}
+                pieces = stage["lifePieces"]
+                ids = [p["section"] for p in pieces]
+                self.assertEqual(ids, [i for i in order if i in ids])
+                self.assertEqual(len(ids), len(set(ids)))
+                counts.append(len({re.sub(r"(-(reimu|marisa))?-[a-z]+$", "", i) for i in ids}))
+                for p in pieces:
+                    self.assertLessEqual(set(p), {"section", "since", "early", "lostAfterTimeout", "appears"})
+                    self.assertEqual(kinds[p["section"]] == "chapter", "appears" in p)
+                    if "since" in p:
+                        self.assertIn(kinds[p["since"]], ("intro", "midboss"))
+                    if "appears" in p:
+                        regions = [f["regions"] for f in stage["files"] if any("script" in r for r in f["regions"])]
+                        before = [r for r in regions[0] if r["at"] <= p["appears"]]
+                        self.assertTrue({"script", "called"} & set(before[-1]))
+            # Design document, appendix A.2.
+            if table["game"] == "th11":
+                self.assertEqual(counts, [7, 7, 8, 9, 10, 9, 20])
+
     def test_history(self):
         for table in self.tables():
             history = table["history"]
