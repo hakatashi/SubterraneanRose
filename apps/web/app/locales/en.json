@@ -64,6 +64,8 @@
   "sectionKind.boss": "Boss",
   "run.pending": "Waiting for analysis",
   "run.pendingHelp": "The results will appear here after the analysis. Please reload the page in a while.",
+  "run.downloadReplay": "Download the replay",
+  "run.partialReplay": "(Saved while playing. About the last 10 seconds may be missing.)",
   "run.done": "Analyzed",
   "run.failed": "Could not be analyzed",
   "runError.invalid_log": "The record file could not be read.",

@@ -1,7 +1,8 @@
-//! The files on this PC. The recorder writes the logs, and everything else belongs to the sender. See README.md.
+//! The files on this PC. The recorder writes the logs and the replays, and everything else belongs to the sender. See README.md.
 
+use crate::api::ReplayState;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -54,24 +55,63 @@ impl Store {
 
     /// The runs without a mark, the oldest first, because their IDs begin with the time.
     pub fn unsent(&self) -> io::Result<Vec<String>> {
-        let mut logs = Vec::new();
-        let mut marked = HashSet::new();
+        self.find(&["log"], |extensions| {
+            !["sent", "refused", "skipped"]
+                .iter()
+                .any(|mark| extensions.contains(*mark))
+        })
+    }
+
+    /// The runs whose log is on the server, but not their replay. The same order.
+    pub fn unsent_replays(&self, partial: bool) -> io::Result<Vec<String>> {
+        let replays: &[&str] = if partial {
+            &["rpy", "partial.rpy"]
+        } else {
+            &["rpy"]
+        };
+        self.find(replays, |extensions| {
+            extensions.contains("sent")
+                && !extensions.contains("rpy.sent")
+                && !extensions.contains("rpy.refused")
+        })
+    }
+
+    /// The runs that have at least one of the files, and whose extensions pass the test.
+    fn find(
+        &self,
+        any_of: &[&str],
+        test: impl Fn(&HashSet<String>) -> bool,
+    ) -> io::Result<Vec<String>> {
+        let mut runs: BTreeMap<String, HashSet<String>> = BTreeMap::new();
         for entry in fs::read_dir(self.local.join("runs"))? {
             let name = entry?.file_name();
             let Some((id, extension)) = name.to_str().and_then(|n| n.split_once('.')) else {
                 continue;
             };
-            match extension {
-                "log" if is_run_id(id) => logs.push(id.to_owned()),
-                "sent" | "refused" | "skipped" => {
-                    marked.insert(id.to_owned());
-                }
-                _ => {}
+            if is_run_id(id) {
+                runs.entry(id.to_owned())
+                    .or_default()
+                    .insert(extension.to_owned());
             }
         }
-        logs.retain(|id| !marked.contains(id));
-        logs.sort_unstable();
-        Ok(logs)
+        runs.retain(|_, extensions| {
+            any_of.iter().any(|e| extensions.contains(*e)) && test(extensions)
+        });
+        Ok(runs.into_keys().collect())
+    }
+
+    /// The complete replay, or else the partial one if that is wanted. None if it cannot be read now.
+    pub fn read_replay(&self, run: &str, partial: bool) -> Option<(ReplayState, Vec<u8>)> {
+        let (state, replay) = match fs::read(self.run(run, "rpy")) {
+            Ok(replay) => (ReplayState::Complete, replay),
+            // Any other error means that there is a complete one, so it is worth waiting for.
+            Err(e) if partial && e.kind() == io::ErrorKind::NotFound => (
+                ReplayState::Partial,
+                fs::read(self.run(run, "partial.rpy")).ok()?,
+            ),
+            Err(_) => return None,
+        };
+        (!replay.is_empty()).then_some((state, replay))
     }
 
     /// None while a game is still writing the log, or if it is empty because the game ended at once.
@@ -97,6 +137,12 @@ impl Store {
     /// The existence of the file is what counts. The text is only for people.
     pub fn mark(&self, run: &str, mark: Mark, text: &str) -> io::Result<()> {
         fs::write(self.run(run, mark.extension()), format!("{text}\n"))
+    }
+
+    /// Apart from that of the log, so that the replay of a run that was sent before is still sent.
+    pub fn mark_replay(&self, run: &str, mark: Mark, text: &str) -> io::Result<()> {
+        let extension = format!("rpy.{}", mark.extension());
+        fs::write(self.run(run, &extension), format!("{text}\n"))
     }
 
     fn run(&self, run: &str, extension: &str) -> PathBuf {

@@ -1,7 +1,7 @@
 {
   "console.close": "Press Enter to close.",
   "error.no_folder": "Could not open the folder for the records.",
-  "pair.explanation": "This PC is not connected to an account yet. Once connected, your play records (misses, bombs, score, key inputs and so on) are sent automatically, including those already on this PC.",
+  "pair.explanation": "This PC is not connected to an account yet. Once connected, your play records (misses, bombs, score, key inputs and so on) and replays (with the name that you last entered in the game) are sent automatically, including those already on this PC.",
   "pair.code": "Code: %{code}",
   "pair.instruction": "Your browser will open the page below. Check that it shows the same code, and select “Allow”. If it does not open, paste the URL into your browser.",
   "pair.waiting": "Waiting for your approval…",
@@ -14,6 +14,8 @@
   "send.sending": "Sending records…",
   "send.sent": "Records sent: %{count}",
   "send.refused": "Records not accepted: %{count}. They remain on this PC.",
+  "send.replays_sent": "Replays sent: %{count}",
+  "send.replays_refused": "Replays not accepted: %{count}. They remain on this PC.",
   "send.limit": "The upload limit was reached. The rest stays on this PC, and is sent the next time you start a game.",
   "send.failed": "Some records could not be sent (%{reason}). They stay on this PC, and are sent the next time you start a game.",
   "send.not_allowed": "This account cannot send records yet. The records stay on this PC.",

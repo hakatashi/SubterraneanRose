@@ -1,7 +1,7 @@
 {
   "console.close": "按 Enter 键关闭。",
   "error.no_folder": "无法打开存放记录的文件夹。",
-  "pair.explanation": "这台电脑尚未关联账号。关联后，游玩记录（Miss、Bomb、分数、按键输入等）将自动发送，包括这台电脑上已有的记录。",
+  "pair.explanation": "这台电脑尚未关联账号。关联后，游玩记录（Miss、Bomb、分数、按键输入等）和录像（包含您最后在游戏中输入的名字）将自动发送，包括这台电脑上已有的记录。",
   "pair.code": "代码：%{code}",
   "pair.instruction": "浏览器将打开以下页面。请确认页面显示的代码与此处一致，然后点击“允许”。如果没有打开，请将网址粘贴到浏览器中。",
   "pair.waiting": "正在等待您的许可…",
@@ -14,6 +14,8 @@
   "send.sending": "正在发送记录…",
   "send.sent": "已发送的记录：%{count} 条",
   "send.refused": "未被接受的记录：%{count} 条。它们仍保留在这台电脑上。",
+  "send.replays_sent": "已发送的录像：%{count} 条",
+  "send.replays_refused": "未被接受的录像：%{count} 条。它们仍保留在这台电脑上。",
   "send.limit": "已达到上传上限。其余记录保留在这台电脑上，将在下次启动游戏时发送。",
   "send.failed": "部分记录未能发送（%{reason}）。它们保留在这台电脑上，将在下次启动游戏时发送。",
   "send.not_allowed": "此账号暂时无法发送记录。记录将保留在这台电脑上。",

@@ -2,7 +2,7 @@
 
 use crate::api::Api;
 use crate::pair::{PairError, pair};
-use crate::send::{Next, Report, Sender};
+use crate::send::{Count, Next, Report, Sender};
 use crate::store::{Mark, Store};
 use flate2::read::GzDecoder;
 use rust_i18n::t;
@@ -57,14 +57,10 @@ impl Request {
         }
     }
 
+    /// With "/replay" if it is one
     fn run(&self) -> &str {
-        self.line
-            .split(' ')
-            .nth(1)
-            .unwrap()
-            .rsplit('/')
-            .next()
-            .unwrap()
+        let path = self.line.split(' ').nth(1).unwrap();
+        path.strip_prefix("/v1/runs/").unwrap_or(path)
     }
 }
 
@@ -149,6 +145,22 @@ impl Folder {
     }
 }
 
+impl Folder {
+    fn add_replay(&self, n: u32, extension: &str) -> String {
+        let id = id(n);
+        fs::write(
+            self.run(&format!("{id}.{extension}")),
+            format!("{extension} {n}"),
+        )
+        .unwrap();
+        format!("{id}/replay")
+    }
+
+    fn has(&self, n: u32, extension: &str) -> bool {
+        self.run(&format!("{}.{extension}", id(n))).exists()
+    }
+}
+
 impl Drop for Folder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
@@ -169,8 +181,8 @@ fn paired(folder: &Folder, server: &Server) -> Store {
 
 fn report(sent: usize, refused: usize, next: Next) -> Report {
     Report {
-        sent,
-        refused,
+        logs: Count { sent, refused },
+        replays: Count::default(),
         next,
     }
 }
@@ -184,12 +196,12 @@ fn sends_each_log_once() {
     fs::write(folder.run("notes.log"), "not a run").unwrap();
 
     assert_eq!(
-        Sender::new(&server.api, &store, no_sleep).round(),
+        Sender::new(&server.api, &store, no_sleep).round(false),
         report(2, 0, Next::Done)
     );
     // As after a restart
     assert_eq!(
-        Sender::new(&server.api, &store, no_sleep).round(),
+        Sender::new(&server.api, &store, no_sleep).round(false),
         report(0, 0, Next::Done)
     );
 
@@ -397,7 +409,13 @@ fn broken_logs_do_not_hold_up_the_others() {
     let store = paired(&folder, &server);
     (1..=7).for_each(|n| drop(folder.add_log(n)));
     let got = Sender::new(&server.api, &store, no_sleep).finish();
-    assert_eq!((got.sent, got.refused), (2, 0));
+    assert_eq!(
+        got.logs,
+        Count {
+            sent: 2,
+            refused: 0
+        }
+    );
     assert_eq!(store.unsent().unwrap(), [1, 2, 3, 4, 5].map(id));
 }
 
@@ -526,6 +544,198 @@ fn a_mark_survives_without_its_text() {
     // As if the process was killed in the middle.
     fs::write(folder.run(&format!("{run}.sent")), "").unwrap();
     assert!(store.unsent().unwrap().is_empty());
+}
+
+fn count(sent: usize, refused: usize) -> Count {
+    Count { sent, refused }
+}
+
+#[test]
+fn sends_replays_after_all_logs_and_only_once() {
+    let folder = Folder::new();
+    let server = Server::start(|_, _| OK);
+    let store = paired(&folder, &server);
+    let logs = [1, 2, 3].map(|n| folder.add_log(n));
+    // The log of the first run was sent by a version that did not send replays.
+    store.mark(&logs[0], Mark::Sent, "public").unwrap();
+    let replays = [
+        folder.add_replay(1, "rpy"),
+        folder.add_replay(2, "rpy"),
+        folder.add_replay(3, "partial.rpy"),
+    ];
+    // Left behind, because it could not be deleted.
+    folder.add_replay(2, "partial.rpy");
+    // Never read: one that is being written, one without a log, and one whose log was refused.
+    folder.add_replay(1, "rpy.tmp");
+    folder.add_replay(4, "rpy");
+    folder.add_replay(5, "rpy");
+    store
+        .mark(&folder.add_log(5), Mark::Refused, "different_log")
+        .unwrap();
+
+    let got = Sender::new(&server.api, &store, no_sleep).finish();
+    assert_eq!(
+        (got.logs, got.replays, got.next),
+        (count(2, 0), count(3, 0), Next::Done)
+    );
+    assert_eq!(
+        Sender::new(&server.api, &store, no_sleep).finish(),
+        report(0, 0, Next::Done)
+    );
+    assert_eq!(
+        server.runs(),
+        [&logs[1], &logs[2], &replays[0], &replays[1], &replays[2]].map(String::clone)
+    );
+    let requests = server.requests.lock().unwrap();
+    let sent: Vec<_> = requests[2..]
+        .iter()
+        .map(|r| (r.headers["x-replay-state"].as_str(), &r.body[..]))
+        .collect();
+    assert_eq!(
+        sent,
+        [
+            ("complete", &b"rpy 1"[..]),
+            ("complete", b"rpy 2"),
+            ("partial", b"partial.rpy 3"),
+        ]
+    );
+    let hash: String = Sha256::digest(b"rpy 1")
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(requests[2].headers["x-content-sha256"], hash);
+    assert_eq!(
+        requests[2].headers["authorization"],
+        format!("Bearer {TOKEN}")
+    );
+    assert!(folder.has(1, "rpy") && folder.has(1, "rpy.sent"));
+}
+
+#[test]
+fn partial_replays_wait_for_the_end_of_the_game() {
+    let folder = Folder::new();
+    let server = Server::start(|_, _| OK);
+    let store = paired(&folder, &server);
+    folder.add_log(1);
+    folder.add_replay(1, "partial.rpy");
+    folder.add_log(2);
+    folder.add_replay(2, "partial.rpy");
+    let mut polls = 0;
+    Sender::new(&server.api, &store, no_sleep).watch(|_| {
+        polls += 1;
+        if polls == 3 {
+            assert_eq!(server.runs(), [1, 2].map(id));
+            // The recorder was late.
+            folder.add_replay(2, "rpy");
+        }
+        polls == 4
+    });
+    assert_eq!(
+        server.runs()[2..],
+        [2, 1].map(|n| format!("{}/replay", id(n)))
+    );
+}
+
+#[test]
+fn a_refused_replay_is_not_repeated() {
+    let codes = [
+        (404, r#"{"error":"run_not_found"}"#),
+        (409, r#"{"error":"different_replay"}"#),
+        (413, r#"{"error":"too_large"}"#),
+        (400, r#"{"error":"bad_replay_state"}"#),
+    ];
+    let folder = Folder::new();
+    let server = Server::start(move |n, request| {
+        if request.run().ends_with("/replay") {
+            codes[n - 4]
+        } else {
+            OK
+        }
+    });
+    let store = paired(&folder, &server);
+    for n in 1..=4 {
+        folder.add_log(n);
+        folder.add_replay(n, "rpy");
+    }
+    let got = Sender::new(&server.api, &store, no_sleep).finish();
+    assert_eq!(
+        (got.logs, got.replays, got.next),
+        (count(4, 0), count(0, 4), Next::Done)
+    );
+    assert_eq!(
+        Sender::new(&server.api, &store, no_sleep).finish(),
+        report(0, 0, Next::Done)
+    );
+    assert!(folder.has(2, "sent") && folder.has(2, "rpy.refused") && folder.has(2, "rpy"));
+}
+
+#[test]
+fn a_replay_is_sent_again_if_the_answer_was_lost() {
+    let folder = Folder::new();
+    // The second answer is that of a server that does not know replays yet.
+    let server = Server::start(|n, _| match n {
+        1 => CUT,
+        2 => (404, r#"{"error":"not_found"}"#),
+        _ => OK,
+    });
+    let store = paired(&folder, &server);
+    let log = folder.add_log(1);
+    let replay = folder.add_replay(1, "rpy");
+    let got = Sender::new(&server.api, &store, no_sleep).finish();
+    assert_eq!(
+        (got.logs, got.replays, got.next),
+        (count(1, 0), count(1, 0), Next::Done)
+    );
+    assert_eq!(
+        server.runs(),
+        [&log, &replay, &replay, &replay].map(String::clone)
+    );
+}
+
+#[test]
+fn logs_do_not_wait_for_replays() {
+    let folder = Folder::new();
+    let server = Server::start(|_, request| {
+        if request.run().ends_with("/replay") {
+            (429, r#"40000|{"error":"daily_limit"}"#)
+        } else if request.run() == id(1) {
+            (500, "")
+        } else {
+            OK
+        }
+    });
+    let store = paired(&folder, &server);
+    folder.add_log(2);
+    let replay = folder.add_replay(2, "rpy");
+    let mut polls = 0;
+    let mut sender = Sender::new(&server.api, &store, no_sleep);
+    sender.watch(|_| {
+        polls += 1;
+        match polls {
+            // Nothing is new.
+            3 => {
+                assert_eq!(server.runs(), [id(2), replay.clone()]);
+                folder.add_log(3);
+            }
+            4 => assert_eq!(server.runs()[2..], [id(3), replay.clone()]),
+            _ => {}
+        }
+        polls == 4
+    });
+    // A log that failed is tried again soon, although the replays have to wait for a day.
+    folder.add_log(1);
+    let got = sender.round(true);
+    assert!(matches!(got.next, Next::Failed(_)), "{got:?}");
+}
+
+#[test]
+fn an_unreadable_complete_replay_is_not_replaced_by_a_partial_one() {
+    let folder = Folder::new();
+    let store = folder.store();
+    folder.add_replay(1, "partial.rpy");
+    // Reading a folder fails, like a file that another program has locked.
+    fs::create_dir(folder.run(&format!("{}.rpy", id(1)))).unwrap();
+    assert!(store.read_replay(&id(1), true).is_none());
 }
 
 const CODE: &str = r#"{"deviceCode":"secret","userCode":"ABCD","verificationUrl":"https://example.com","expiresIn":600,"interval":5}"#;

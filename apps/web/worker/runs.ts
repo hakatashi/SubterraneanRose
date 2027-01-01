@@ -3,9 +3,9 @@ import type { Env, RunMessage } from "./env.ts";
 
 /** Must be the same as max_retries in wrangler.jsonc. */
 export const MAX_RETRIES = 3;
-/** Of the compressed log. */
+/** Of a compressed log, or of a replay. */
 export const MAX_UPLOAD_BYTES = 2_000_000;
-/** Of the compressed files that one user can store per day (UTC). */
+/** Of all files that one user can store per day (UTC). */
 export const MAX_DAILY_BYTES = 50_000_000;
 /** A small file can expand to more than the memory of the Worker. */
 const MAX_LOG_BYTES = 32_000_000;
@@ -23,7 +23,9 @@ export interface RunRow {
 /** How the PC of the player identifies a run. */
 type ClientRun = Pick<RunMessage, "userId" | "clientRunId">;
 
-const key = ({ userId, clientRunId }: ClientRun, name: "log.gz" | `detail-v${number}.json`) =>
+/** The files that the PC sends. They are stored once, and never overwritten. */
+type FileName = "log.gz" | "replay.rpy";
+const key = ({ userId, clientRunId }: ClientRun, name: FileName | `detail-v${number}.json`) =>
   `runs/${userId}/${clientRunId}/${name}`;
 /** Each version has its own place. So if the database cannot be updated, its old summary still has the old detail. */
 const detailName = (version: number) => `detail-v${version}.json` as const;
@@ -40,13 +42,12 @@ export type Received = { id: string } | { error: "bad_digest" | "different_log" 
 /** Stores a compressed log, queues its analysis and returns the ID of the run. If this fails halfway, sending the same run again completes it. */
 export async function receiveRun(env: Env, run: ClientRun, upload: Upload): Promise<Received> {
   // The log is the original record, so an existing one is never overwritten.
-  const stored = (await env.BUCKET.head(key(run, "log.gz"))) ?? (await storeLog(env, run, upload));
+  // Together with the key, the ID is enough to register the run again (design.md, section 18.4).
+  const stored = await storeOnce(env, key(run, "log.gz"), run.userId, upload, {
+    runId: crypto.randomUUID(),
+  });
   if ("error" in stored) {
-    return stored;
-  }
-  // A success would make the PC treat its log as delivered, although this one is not stored anywhere.
-  if ((await storedHash(env, run, stored)) !== upload.sha256) {
-    return { error: "different_log" };
+    return stored.error === "different" ? { error: "different_log" } : { error: stored.error };
   }
 
   // The ID comes from the stored log, so that a run gets the same one if the database is lost.
@@ -66,13 +67,63 @@ export async function receiveRun(env: Env, run: ClientRun, upload: Upload): Prom
   return { id: row!.id };
 }
 
-async function storedHash(env: Env, run: ClientRun, { checksums }: R2Object): Promise<string> {
+/** Whether the replay goes up to the end of the run. The recorder also saves it from time to time, in case the game crashes. */
+export const REPLAY_STATES = ["complete", "partial"] as const;
+export type ReplayState = (typeof REPLAY_STATES)[number];
+export type ReceivedReplay =
+  | { id: string }
+  | { error: "run_not_found" | "bad_digest" | "different_replay" | "daily_limit" };
+
+/** Stores the replay of a run that is already registered. There is only one per run, and the first one stays. */
+export async function receiveReplay(
+  env: Env,
+  run: ClientRun,
+  state: ReplayState,
+  upload: Upload,
+): Promise<ReceivedReplay> {
+  const row = await env.DB.prepare(
+    `select "id" from "run" where "userId" = ? and "clientRunId" = ?`,
+  )
+    .bind(run.userId, run.clientRunId)
+    .first<{ id: string }>();
+  if (!row) {
+    return { error: "run_not_found" };
+  }
+  const stored = await storeOnce(env, key(run, "replay.rpy"), run.userId, upload, { state });
+  if ("error" in stored) {
+    return stored.error === "different" ? { error: "different_replay" } : { error: stored.error };
+  }
+  return { id: row.id };
+}
+
+/** "unknown" if the metadata of the file was lost. */
+const replayState = ({ customMetadata }: R2Object): ReplayState | "unknown" =>
+  REPLAY_STATES.find((s) => s === customMetadata?.state) ?? "unknown";
+
+/** Returns the stored file, which may have been there before, or "different" if that one is not the same. */
+async function storeOnce(
+  env: Env,
+  path: string,
+  userId: string,
+  upload: Upload,
+  metadata: Record<string, string>,
+): Promise<R2Object | { error: "bad_digest" | "different" | "daily_limit" }> {
+  const stored =
+    (await env.BUCKET.head(path)) ?? (await storeNew(env, path, userId, upload, metadata));
+  if ("error" in stored) {
+    return stored;
+  }
+  // A success would make the PC treat its file as delivered, although this one is not stored anywhere.
+  return (await storedHash(env, path, stored)) === upload.sha256 ? stored : { error: "different" };
+}
+
+async function storedHash(env: Env, path: string, { checksums }: R2Object): Promise<string> {
   let hash = checksums.sha256;
   if (!hash) {
-    // R2 only knows the hash if it was given when storing. Copying a log back from a backup can lose it.
-    const object = await env.BUCKET.get(key(run, "log.gz"));
+    // R2 only knows the hash if it was given when storing. Copying a file back from a backup can lose it.
+    const object = await env.BUCKET.get(path);
     if (!object) {
-      throw new Error("The stored log is missing");
+      throw new Error("The stored file is missing");
     }
     hash = await crypto.subtle.digest("SHA-256", await object.arrayBuffer());
   }
@@ -80,24 +131,24 @@ async function storedHash(env: Env, run: ClientRun, { checksums }: R2Object): Pr
 }
 
 /** Returns the stored object, which is that of another request if it was faster. */
-async function storeLog(
+async function storeNew(
   env: Env,
-  run: ClientRun,
+  path: string,
+  userId: string,
   { body, bytes, sha256 }: Upload,
+  customMetadata: Record<string, string>,
 ): Promise<R2Object | { error: "bad_digest" | "daily_limit" }> {
   const day = new Date().toISOString().slice(0, 10);
   // Counting before storing keeps parallel requests within the limit.
-  if (!(await countUpload(env, run.userId, day, bytes))) {
+  if (!(await countUpload(env, userId, day, bytes))) {
     return { error: "daily_limit" };
   }
-  const path = key(run, "log.gz");
   let stored: R2Object | null = null;
   try {
     stored = await env.BUCKET.put(path, body, {
       onlyIf: new Headers({ "if-none-match": "*" }),
       sha256,
-      // Together with the key, this is enough to register the run again (design.md, section 18.4).
-      customMetadata: { runId: crypto.randomUUID() },
+      customMetadata,
     });
   } catch (error) {
     // The code of R2 for a wrong checksum
@@ -107,7 +158,7 @@ async function storeLog(
     throw error;
   } finally {
     if (!stored) {
-      await uncountUpload(env, run.userId, day, bytes);
+      await uncountUpload(env, userId, day, bytes);
     }
   }
   if (stored) {
@@ -115,7 +166,7 @@ async function storeLog(
   }
   const other = await env.BUCKET.head(path);
   if (!other) {
-    throw new Error("The log that prevented storing another one is missing");
+    throw new Error("The file that prevented storing another one is missing");
   }
   return other;
 }
@@ -184,6 +235,8 @@ export interface RunOverview {
 export interface RunResult extends RunOverview {
   /** null if there is none, also for a run that was only analyzed by version 0. */
   detail: StoredDetail | null;
+  /** null if there is none. */
+  replay: ReplayState | "unknown" | null;
 }
 
 /** JSON leaves out what is undefined. */
@@ -204,7 +257,35 @@ export async function readRun(env: Env, userId: string, id: string): Promise<Run
     }
   }
   const { status, error, createdAt, summary, detail } = run;
-  return { id, status, error, createdAt, summary: withoutPrevious(summary), detail };
+  const replay = await env.BUCKET.head(key({ userId, clientRunId: run.clientRunId }, "replay.rpy"));
+  return {
+    id,
+    status,
+    error,
+    createdAt,
+    summary: withoutPrevious(summary),
+    detail,
+    replay: replay && replayState(replay),
+  };
+}
+
+/** Only for the owner of the run. null if there is no such run, or if it has no replay. */
+export async function readReplay(env: Env, userId: string, id: string) {
+  const row = await env.DB.prepare(
+    `select "clientRunId", "summary" from "run" where "id" = ? and "userId" = ?`,
+  )
+    .bind(id, userId)
+    .first<{ clientRunId: string; summary: string | null }>();
+  const object =
+    row && (await env.BUCKET.get(key({ userId, clientRunId: row.clientRunId }, "replay.rpy")));
+  if (!object) {
+    return null;
+  }
+  // The game only lists files with such a name, and any four characters at the end. It is not known before the
+  // analysis. The PC sent it, so it must not get into a header unchecked.
+  const game = row.summary && (JSON.parse(row.summary) as Partial<Summary>).game;
+  const name = game && /^th\d{2,3}$/.test(game) ? `${game}_ud${id.slice(0, 4)}` : id;
+  return { body: object.body, bytes: object.size, name: `${name}.rpy` };
 }
 
 /**

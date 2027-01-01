@@ -20,7 +20,15 @@ pub struct Api {
     server: String,
 }
 
-/// What became of one log.
+/// Of a replay. The server tells the player if the end is missing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ReplayState {
+    Complete,
+    /// What the recorder saved last before the game ended
+    Partial,
+}
+
+/// What became of one log or replay.
 #[derive(Debug, PartialEq)]
 pub enum Upload {
     /// The server has it. The ID is the public one of the run.
@@ -31,7 +39,7 @@ pub enum Upload {
     Revoked,
     /// The token is fine, but the account may not send.
     NotAllowed,
-    /// A limit was reached. It applies to all logs.
+    /// A limit was reached. It applies to all files.
     Wait(Duration),
     /// Worth another try later.
     Failed(String),
@@ -118,18 +126,43 @@ impl Api {
     }
 
     pub fn upload(&self, token: &str, run: &str, log: &[u8]) -> Upload {
-        let body = compress(log);
-        let sha256: String = Sha256::digest(&body)
+        let path = format!("/v1/runs/{run}");
+        self.put(
+            token,
+            &path,
+            &compress(log),
+            ("content-type", "application/gzip"),
+        )
+    }
+
+    /// Replays are already compressed by the format of the game.
+    pub fn upload_replay(
+        &self,
+        token: &str,
+        run: &str,
+        state: ReplayState,
+        replay: &[u8],
+    ) -> Upload {
+        let state = match state {
+            ReplayState::Complete => "complete",
+            ReplayState::Partial => "partial",
+        };
+        let path = format!("/v1/runs/{run}/replay");
+        self.put(token, &path, replay, ("x-replay-state", state))
+    }
+
+    fn put(&self, token: &str, path: &str, body: &[u8], header: (&str, &str)) -> Upload {
+        let sha256: String = Sha256::digest(body)
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
         let reply = Reply::read(
             self.agent
-                .put(format!("{}/v1/runs/{run}", self.server))
+                .put(format!("{}{path}", self.server))
                 .header("authorization", format!("Bearer {token}"))
-                .header("content-type", "application/gzip")
                 .header("x-content-sha256", sha256)
-                .send(&body[..]),
+                .header(header.0, header.1)
+                .send(body),
         );
         let reply = match reply {
             Ok(reply) => reply,
@@ -141,9 +174,10 @@ impl Api {
             (401, "unauthorized") => Upload::Revoked,
             (403, "not_allowed") => Upload::NotAllowed,
             (429, _) => Upload::Wait(reply.retry_after.unwrap_or(DEFAULT_WAIT)),
-            (400, code @ ("bad_run_id" | "digest_required"))
+            (400, code @ ("bad_run_id" | "digest_required" | "bad_replay_state"))
+            | (404, code @ "run_not_found")
             | (411, code @ "length_required")
-            | (409, code @ "different_log")
+            | (409, code @ ("different_log" | "different_replay"))
             | (413, code @ "too_large") => Upload::Refused(code.to_owned()),
             _ => Upload::Failed(reply.describe()),
         }
