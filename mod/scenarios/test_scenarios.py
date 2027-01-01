@@ -78,6 +78,27 @@ class CompareTest(unittest.TestCase):
             with self.subTest(score=score, piv=piv):
                 self.assertTrue(compare(play, one(score, piv), "replay"))
 
+    def test_keys_while_a_stage_is_loaded(self):
+        def one(before, after):
+            return log(
+                "f 1 4 1",
+                "keys 1",
+                *before,
+                "f 31 4 1",
+                "rewind 30",
+                *after,
+                "f 60 4 30",
+                "lives 1",
+                "f 61 4 31",
+                "x 1",
+            )
+
+        play, released = one([], []), ["f 20 4 20", "keys 0"]
+        self.assertEqual(compare(play, one(released, []), "replay"), [])
+        self.assertTrue(compare(play, one([], ["f 50 4 20", "keys 0"]), "replay"))
+        self.assertTrue(compare(play, one(["f 20 4 20", "lives 2"], []), "replay"))
+        self.assertTrue(compare(play, one(released, [])))
+
     def test_replay_must_reach_the_end(self):
         rest = ["f 900 1 900", "lives 1", "f 901 1 901", "lives 0"]
         self.assertTrue(compare(log(*PLAY, *rest), log(*PLAY, kind="replay"), "replay"))

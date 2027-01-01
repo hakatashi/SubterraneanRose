@@ -36,6 +36,7 @@ SAMPLED = {
 }  # All that may be in that tail. A miss must never be ignored.
 MAX_PARTIAL_TAIL = 720  # The recorder saves the replay every 600 frames, and its log may be a second behind.
 MAX_LOST_TAIL = 120  # The recorder writes to the file about once a second.
+LOADING_FRAMES = 30  # After these, the game sets the frame of the stage back to 1.
 MAX_SHOWN = 10
 
 
@@ -56,6 +57,21 @@ def read(data):
                 pass  # Damaged. The row itself is compared.
         rows.append((at, row))
     return json.loads(first[2]), rows
+
+
+def without_loading_keys(rows):
+    """Leave out the keys of the frames before a stage starts again. While a stage is loaded, its first 30 frames use up
+    the input after the end of the stage before, and a playback that loads longer than the play runs out of it."""
+    kept, loading = [], False
+    for at, row in reversed(rows):
+        if row[0] == "rewind":
+            loading = True
+        elif at and at[1] > LOADING_FRAMES:
+            loading = False
+        elif loading and row[0] == "keys":
+            continue
+        kept.append((at, row))
+    return kept[::-1]
 
 
 def close_enough(a, b, sample):
@@ -95,6 +111,8 @@ def compare(a, b, mode="same"):
     left_out = []
 
     def select(rows):
+        if mode == "replay":
+            rows = without_loading_keys(rows)
         rows = [r for r in rows if r[1][0] not in skip]
         # A frame in which only skipped rows were written does not count.
         rows = [r for r, after in zip(rows, rows[1:] + [(None, ["f"])]) if r[1] != ["f"] or after[1] != ["f"]]
