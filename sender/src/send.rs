@@ -1,6 +1,6 @@
 //! Sends the finished logs, and then the replays. The files stay on this PC in any case.
 
-use crate::api::{Api, Upload};
+use crate::api::{Api, ReplayState, Upload};
 use crate::store::{Mark, Store};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -58,8 +58,8 @@ pub struct Sender<'a> {
     /// Finished runs that were there in an earlier round.
     seen: HashSet<String>,
     /// The same as `done` and `failures`, for the replays
-    replays_done: HashSet<String>,
-    replay_failures: HashMap<String, u32>,
+    replays_done: HashSet<(String, ReplayState)>,
+    replay_failures: HashMap<(String, ReplayState), u32>,
 }
 
 impl<'a> Sender<'a> {
@@ -77,7 +77,7 @@ impl<'a> Sender<'a> {
     }
 
     /// Tries every finished log and replay once. While the game is running, a partial replay can still be replaced by
-    /// another one, and the server only takes one per run.
+    /// another one, and the server only keeps the first one of a run.
     pub fn round(&mut self, partial_replays: bool) -> Report {
         let mut report = Report {
             logs: Count::default(),
@@ -164,13 +164,13 @@ impl<'a> Sender<'a> {
         tries: u32,
         count: &mut Count,
     ) -> std::io::Result<Next> {
-        let mut runs = self.store.unsent_replays(partial)?;
-        runs.retain(|run| !self.replays_done.contains(run));
-        runs.sort_by_key(|run| self.replay_failures.get(run).copied().unwrap_or(0));
+        let mut replays = self.store.unsent_replays(partial)?;
+        replays.retain(|replay| !self.replays_done.contains(replay));
+        replays.sort_by_key(|replay| self.replay_failures.get(replay).copied().unwrap_or(0));
         let mut next = Next::Done;
         let mut failures = 0;
-        for run in runs {
-            let Some((state, replay)) = self.store.read_replay(&run, partial) else {
+        for (run, state) in replays {
+            let Some(replay) = self.store.read_replay(&run, state) else {
                 continue;
             };
             let (mark, text) = match self.api.upload_replay(token, &run, state, &replay) {
@@ -189,7 +189,7 @@ impl<'a> Sender<'a> {
                 Upload::NotAllowed => return Ok(Next::NotAllowed),
                 Upload::Wait(time) => return Ok(Next::WaitWithReplays(time)),
                 Upload::Failed(reason) => {
-                    *self.replay_failures.entry(run).or_default() += 1;
+                    *self.replay_failures.entry((run, state)).or_default() += 1;
                     next = Next::Failed(reason);
                     failures += 1;
                     if failures == tries {
@@ -198,8 +198,8 @@ impl<'a> Sender<'a> {
                     continue;
                 }
             };
-            let marked = self.store.mark_replay(&run, mark, &text);
-            self.replays_done.insert(run);
+            let marked = self.store.mark_replay(&run, state, mark, &text);
+            self.replays_done.insert((run, state));
             marked?;
         }
         Ok(next)

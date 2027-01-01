@@ -21,7 +21,7 @@ pub struct Api {
 }
 
 /// Of a replay. The server tells the player if the end is missing.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ReplayState {
     Complete,
     /// What the recorder saved last before the game ended

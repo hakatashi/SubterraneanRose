@@ -55,33 +55,42 @@ impl Store {
 
     /// The runs without a mark, the oldest first, because their IDs begin with the time.
     pub fn unsent(&self) -> io::Result<Vec<String>> {
-        self.find(&["log"], |extensions| {
-            !["sent", "refused", "skipped"]
+        let mut runs = self.files()?;
+        runs.retain(|_, files| {
+            files.contains("log")
+                && !["sent", "refused", "skipped"]
+                    .iter()
+                    .any(|mark| files.contains(*mark))
+        });
+        Ok(runs.into_keys().collect())
+    }
+
+    /// The replays without a mark whose log is on the server, in the same order. A partial one only counts if there is
+    /// no complete one. But a complete one counts even if the partial one was sent before, so that it is up to the
+    /// server whether it wants both.
+    pub fn unsent_replays(&self, partial: bool) -> io::Result<Vec<(String, ReplayState)>> {
+        let replay = |files: &HashSet<String>| {
+            let state = if files.contains("rpy") {
+                ReplayState::Complete
+            } else if partial && files.contains("partial.rpy") {
+                ReplayState::Partial
+            } else {
+                return None;
+            };
+            let marked = ["sent", "refused"]
                 .iter()
-                .any(|mark| extensions.contains(*mark))
-        })
-    }
-
-    /// The runs whose log is on the server, but not their replay. The same order.
-    pub fn unsent_replays(&self, partial: bool) -> io::Result<Vec<String>> {
-        let replays: &[&str] = if partial {
-            &["rpy", "partial.rpy"]
-        } else {
-            &["rpy"]
+                .any(|mark| files.contains(&format!("{}.{mark}", extension(state))));
+            (files.contains("sent") && !marked).then_some(state)
         };
-        self.find(replays, |extensions| {
-            extensions.contains("sent")
-                && !extensions.contains("rpy.sent")
-                && !extensions.contains("rpy.refused")
-        })
+        Ok(self
+            .files()?
+            .into_iter()
+            .filter_map(|(run, files)| replay(&files).map(|state| (run, state)))
+            .collect())
     }
 
-    /// The runs that have at least one of the files, and whose extensions pass the test.
-    fn find(
-        &self,
-        any_of: &[&str],
-        test: impl Fn(&HashSet<String>) -> bool,
-    ) -> io::Result<Vec<String>> {
+    /// The extensions of the files of each run
+    fn files(&self) -> io::Result<BTreeMap<String, HashSet<String>>> {
         let mut runs: BTreeMap<String, HashSet<String>> = BTreeMap::new();
         for entry in fs::read_dir(self.local.join("runs"))? {
             let name = entry?.file_name();
@@ -94,24 +103,13 @@ impl Store {
                     .insert(extension.to_owned());
             }
         }
-        runs.retain(|_, extensions| {
-            any_of.iter().any(|e| extensions.contains(*e)) && test(extensions)
-        });
-        Ok(runs.into_keys().collect())
+        Ok(runs)
     }
 
-    /// The complete replay, or else the partial one if that is wanted. None if it cannot be read now.
-    pub fn read_replay(&self, run: &str, partial: bool) -> Option<(ReplayState, Vec<u8>)> {
-        let (state, replay) = match fs::read(self.run(run, "rpy")) {
-            Ok(replay) => (ReplayState::Complete, replay),
-            // Any other error means that there is a complete one, so it is worth waiting for.
-            Err(e) if partial && e.kind() == io::ErrorKind::NotFound => (
-                ReplayState::Partial,
-                fs::read(self.run(run, "partial.rpy")).ok()?,
-            ),
-            Err(_) => return None,
-        };
-        (!replay.is_empty()).then_some((state, replay))
+    /// None if it cannot be read now.
+    pub fn read_replay(&self, run: &str, state: ReplayState) -> Option<Vec<u8>> {
+        let replay = fs::read(self.run(run, extension(state))).ok()?;
+        (!replay.is_empty()).then_some(replay)
     }
 
     /// None while a game is still writing the log, or if it is empty because the game ended at once.
@@ -140,8 +138,14 @@ impl Store {
     }
 
     /// Apart from that of the log, so that the replay of a run that was sent before is still sent.
-    pub fn mark_replay(&self, run: &str, mark: Mark, text: &str) -> io::Result<()> {
-        let extension = format!("rpy.{}", mark.extension());
+    pub fn mark_replay(
+        &self,
+        run: &str,
+        state: ReplayState,
+        mark: Mark,
+        text: &str,
+    ) -> io::Result<()> {
+        let extension = format!("{}.{}", extension(state), mark.extension());
         fs::write(self.run(run, &extension), format!("{text}\n"))
     }
 
@@ -179,6 +183,14 @@ impl Store {
 
     fn token_path(&self) -> PathBuf {
         self.roaming.join("token.json")
+    }
+}
+
+/// Of the file that the recorder writes
+fn extension(state: ReplayState) -> &'static str {
+    match state {
+        ReplayState::Complete => "rpy",
+        ReplayState::Partial => "partial.rpy",
     }
 }
 

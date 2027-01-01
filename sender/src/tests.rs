@@ -746,13 +746,52 @@ fn replays_add_little_when_the_server_is_down() {
 }
 
 #[test]
+fn a_complete_replay_is_offered_after_a_partial_one() {
+    // The server of today refuses it, and a later one may take it.
+    for (answer, mark) in [
+        ((409, r#"{"error":"different_replay"}"#), "rpy.refused"),
+        (OK, "rpy.sent"),
+    ] {
+        let folder = Folder::new();
+        let server = Server::start(move |n, _| if n == 2 { answer } else { OK });
+        let store = paired(&folder, &server);
+        folder.add_log(1);
+        folder.add_replay(1, "partial.rpy");
+        let mut sender = Sender::new(&server.api, &store, no_sleep);
+        sender.finish();
+        assert!(folder.has(1, "partial.rpy.sent") && !folder.has(1, "rpy.sent"));
+
+        // The recorder deletes the partial one, but that can fail.
+        folder.add_replay(1, "rpy");
+        sender.finish();
+        // As after a restart
+        Sender::new(&server.api, &store, no_sleep).finish();
+        assert!(folder.has(1, mark));
+        let requests = server.requests.lock().unwrap();
+        let states: Vec<_> = requests[1..]
+            .iter()
+            .map(|r| r.headers["x-replay-state"].as_str())
+            .collect();
+        assert_eq!(states, ["partial", "complete"]);
+    }
+}
+
+#[test]
 fn an_unreadable_complete_replay_is_not_replaced_by_a_partial_one() {
     let folder = Folder::new();
-    let store = folder.store();
+    let server = Server::start(|_, _| OK);
+    let store = paired(&folder, &server);
+    store
+        .mark(&folder.add_log(1), Mark::Sent, "public")
+        .unwrap();
     folder.add_replay(1, "partial.rpy");
     // Reading a folder fails, like a file that another program has locked.
     fs::create_dir(folder.run(&format!("{}.rpy", id(1)))).unwrap();
-    assert!(store.read_replay(&id(1), true).is_none());
+    assert_eq!(
+        Sender::new(&server.api, &store, no_sleep).finish(),
+        report(0, 0, Next::Done)
+    );
+    assert!(server.runs().is_empty());
 }
 
 const CODE: &str = r#"{"deviceCode":"secret","userCode":"ABCD","verificationUrl":"https://example.com","expiresIn":600,"interval":5}"#;
