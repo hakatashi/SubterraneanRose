@@ -111,6 +111,17 @@ test("a result of version 2 is shown without the values that it does not have", 
   expect(list(old)).toBe(list(now));
 });
 
+test("a result of version 3 is shown without the values that it does not have", () => {
+  const now = analyzed(read("packages/analysis/golden/hard-marisa-c.log").toString("utf8"));
+  // It had the same numbers, but nothing about hits.
+  const old: RunResult = JSON.parse(JSON.stringify(now), (key, value) =>
+    ["hits", "nb", "nmnb", "inconsistencies", "deathbomb"].includes(key) ? undefined : value,
+  );
+  expect(old.summary).not.toHaveProperty("hits");
+  expect(detail(old)).toBe(detail(now));
+  expect(list(old)).toBe(list(now));
+});
+
 test("the numbers of a real play are shown for every stage", () => {
   const html = detail(
     analyzed(read("packages/analysis/golden/hard-marisa-c.log").toString("utf8")),
