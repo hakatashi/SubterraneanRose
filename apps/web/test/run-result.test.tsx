@@ -46,15 +46,15 @@ test("zero, not passed and unknown look different", () => {
   const complete = detail(sample("gameover-continue.log"));
   expect(rows(complete)).toMatchObject({
     合計: ["2", "2", "1", ""],
-    "th11-1-chapter-1": ["0", "1", "0", ""],
-    "th11-1-midboss-1": ["2", "1", "1", ""],
-    "th11-1-boss-1": ["通過せず", ""],
+    道中1: ["0", "1", "0", ""],
+    "中ボス 通常1": ["2", "1", "1", ""],
+    "ボス 通常1": ["通過せず", ""],
   });
   expect(complete).toContain("ゲームオーバー");
   expect(complete).not.toContain("欠け");
 
   const crashed = detail(sample("crashed.log"));
-  expect(rows(crashed)["th11-1-boss-1"]).toEqual(["分からない", ""]);
+  expect(rows(crashed)["ボス 通常1"]).toEqual(["分からない", ""]);
   expect(crashed).toContain("異常終了");
   expect(crashed).toContain("この面には、記録の欠けた所か");
 });
@@ -70,7 +70,7 @@ test("missing records and unknown values are shown", () => {
   expect(rows(detail(run))).toMatchObject({
     合計: [partly, "1", "1", ""],
     区間が分からないもの: [partly, "1", "1", ""],
-    "th11-1-chapter-1": ["0", "0", "0", expect.stringContaining("欠けている")],
+    道中1: ["0", "0", "0", expect.stringContaining("欠けている")],
   });
   expect(list(run)).toContain("欠けている");
   expect(list(sample("damaged.log"))).toContain("欠けている");
@@ -100,4 +100,7 @@ test("the numbers of a real play are shown for every stage", () => {
     [1, 2, 3, 4, 5, 6].map((stage) => `<h2>${stage}面</h2>`),
   );
   expect(html).not.toContain("分からない");
+  expect(html).not.toContain("th11-");
+  expect(rows(html)).toHaveProperty(["ボス 屍霊「食人怨霊」"]); // Hard
+  expect(rows(html)).toHaveProperty(["ボス 想起「のびーるアーム」"]); // Marisa C
 });

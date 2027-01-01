@@ -53,6 +53,18 @@ class SectionsTest(unittest.TestCase):
                 values = [v for s in sections if key in s for v in (s[key].values() if key == "spells" else [s[key]])]
                 self.assertEqual(len(values), len(set(values)), key)
 
+    def test_names(self):
+        # scripts/check_messages.py compares the languages with each other.
+        names = json.loads((FOLDER / "locales/ja.json").read_text(encoding="utf-8"))
+        used = set()
+        for table in self.tables():
+            for s in (s for stage in table["stages"] for s in stage["sections"]):
+                # One name, or one for each difficulty
+                keys = {s["id"]} if s["id"] in names else {f"{s['id']}.{d}" for d in s.get("spells", ["?"])}
+                self.assertEqual(keys - set(names), set(), "no name")
+                used |= keys
+        self.assertEqual(set(names) - used, set(), "not in the tables")
+
     def test_positions(self):
         for table in self.tables():
             for stage in table["stages"]:

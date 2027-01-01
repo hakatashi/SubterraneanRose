@@ -2,6 +2,9 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { Counts, Stage } from "../worker/analysis.ts";
 import type { RunOverview, RunResult } from "../worker/runs.ts";
+import thpracLicense from "../../../packages/sections/LICENSE-thprac?raw";
+import type { Locale } from "./i18n.ts";
+import { sectionKind, sectionName } from "./section-name.ts";
 
 const KINDS = ["full", "continued", "practice", "spell_practice", "thprac", "replay"] as const;
 const ENDS = ["clear", "gameover", "retry", "title", "exit", "unknown"] as const;
@@ -140,8 +143,16 @@ export function RunDetail({ run }: { run: RunResult }) {
           </table>
           <p>{t("run.aboutLostBombs")}</p>
           {run.detail ? (
-            // A stage can appear twice, so its number is not unique.
-            run.detail.stages.map((stage, i) => <StageTable key={i} stage={stage} />)
+            <>
+              {/* A stage can appear twice, so its number is not unique. */}
+              {run.detail.stages.map((stage, i) => (
+                <StageTable key={i} stage={stage} difficulty={run.summary?.difficulty} />
+              ))}
+              <details>
+                <summary>{t("run.aboutSectionNames")}</summary>
+                <pre>{thpracLicense}</pre>
+              </details>
+            </>
           ) : (
             <p>{t("run.noDetail")}</p>
           )}
@@ -151,7 +162,24 @@ export function RunDetail({ run }: { run: RunResult }) {
   );
 }
 
-function StageTable({ stage }: { stage: Stage }) {
+function SectionName({ id, difficulty }: { id: string; difficulty: number | null | undefined }) {
+  const { t, i18n } = useTranslation();
+  const kind = sectionKind(id);
+  return (
+    <>
+      {(kind === "midboss" || kind === "boss") && <small>{t(`sectionKind.${kind}`)} </small>}
+      {sectionName(id, difficulty, i18n.language as Locale)}
+    </>
+  );
+}
+
+function StageTable({
+  stage,
+  difficulty,
+}: {
+  stage: Stage;
+  difficulty: number | null | undefined;
+}) {
   const { t } = useTranslation();
   const { misses, bombs } = stage.unassigned;
   return (
@@ -175,8 +203,9 @@ function StageTable({ stage }: { stage: Stage }) {
           </tr>
           {stage.sections?.map((section) => (
             <tr key={section.id}>
-              {/* The sections have no names yet. */}
-              <th>{section.id}</th>
+              <th>
+                <SectionName id={section.id} difficulty={difficulty} />
+              </th>
               {section.passed ? (
                 <CountCells counts={section} />
               ) : (
