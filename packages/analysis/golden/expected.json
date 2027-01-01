@@ -1,6 +1,9 @@
 {
   "extra-marisa-a": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "unknown", "misses": 4, "bombs": 19, "lost_bombs": {"known": 8, "unknown_misses": 0}, "life_pieces": {"timeout": 0, "uncollected": 0, "unknown": 0}, "extends": 3, "reached": {"stage": 7, "section": "th11-ex-clear"}, "frames": [729, 56040], "previous": null, "game": "th11", "difficulty": 4, "character": 1, "shot": 0, "category": "th11.extra.marisa-a", "started": "2027-01-01T12:00:00+09:00"},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "unknown", "misses": 4, "bombs": 19, "lost_bombs": {"known": 8, "unknown_misses": 0}, "hits": {"deathbombs": 2, "shielded": 0, "unknown": 0}, "life_pieces": {"timeout": 0, "uncollected": 0, "unknown": 0}, "extends": 3, "reached": {"stage": 7, "section": "th11-ex-clear"}, "nb": {"state": "broken", "at": {"tick": 8006, "stage": 7, "frame": 7278, "section": "th11-ex-midboss-2"}, "maybe_earlier": false}, "nmnb": {"state": "broken", "at": {"tick": 8005, "stage": 7, "frame": 7277, "section": "th11-ex-midboss-2"}, "maybe_earlier": false}, "inconsistencies": 0, "frames": [729, 56040], "previous": null, "game": "th11", "difficulty": 4, "character": 1, "shot": 0, "category": "th11.extra.marisa-a", "started": "2027-01-01T12:00:00+09:00"},
+    "hits": {
+      "deathbomb": [[7277, "th11-ex-midboss-2"], [40993, "th11-ex-boss-16"]]
+    },
     "misses": [
       [33478, "th11-ex-boss-12", 64, 3, 2],
       [42215, "th11-ex-boss-16", 34, 3, 2],
@@ -62,7 +65,11 @@
     ]
   },
   "extra-marisa-c": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "unknown", "misses": 4, "bombs": 22, "lost_bombs": {"known": 5, "unknown_misses": 0}, "life_pieces": {"timeout": 1, "uncollected": 0, "unknown": 0}, "extends": 3, "reached": {"stage": 7, "section": "th11-ex-clear"}, "frames": [643, 61752], "previous": null, "game": "th11", "difficulty": 4, "character": 1, "shot": 2, "category": "th11.extra.marisa-c", "started": "2027-01-01T12:00:00+09:00"},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "unknown", "misses": 4, "bombs": 22, "lost_bombs": {"known": 5, "unknown_misses": 0}, "hits": {"deathbombs": 1, "shielded": 12, "unknown": 0}, "life_pieces": {"timeout": 1, "uncollected": 0, "unknown": 0}, "extends": 3, "reached": {"stage": 7, "section": "th11-ex-clear"}, "nb": {"state": "broken", "at": {"tick": 7297, "stage": 7, "frame": 6655, "section": "th11-ex-midboss-2"}, "maybe_earlier": false}, "nmnb": {"state": "broken", "at": {"tick": 7297, "stage": 7, "frame": 6655, "section": "th11-ex-midboss-2"}, "maybe_earlier": false}, "inconsistencies": 0, "frames": [643, 61752], "previous": null, "game": "th11", "difficulty": 4, "character": 1, "shot": 2, "category": "th11.extra.marisa-c", "started": "2027-01-01T12:00:00+09:00"},
+    "hits": {
+      "deathbomb": [[9612, "th11-ex-midboss-3"]],
+      "shielded": [[9640, "th11-ex-midboss-3"], [10252, "th11-ex-chapter-5"], [11062, "th11-ex-chapter-6"], [20098, "th11-ex-boss-5"], [21236, "th11-ex-boss-6"], [21825, "th11-ex-boss-6"], [32829, "th11-ex-boss-11"], [36044, "th11-ex-boss-12"], [45285, "th11-ex-boss-16"], [56158, "th11-ex-boss-18"], [56424, "th11-ex-boss-18"], [56563, "th11-ex-boss-18"]]
+    },
     "misses": [
       [12541, "th11-ex-chapter-7", 41, 1, 2],
       [34645, "th11-ex-boss-12", 10, 2, 0],
@@ -125,7 +132,8 @@
     ]
   },
   "hard-marisa-a": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "gameover", "misses": 6, "bombs": 6, "lost_bombs": {"known": 29, "unknown_misses": 0}, "life_pieces": {"timeout": 0, "uncollected": 0, "unknown": 0}, "extends": 3, "reached": {"stage": 3, "section": "th11-3-boss-5"}, "frames": [543, 34917], "previous": null, "game": "th11", "difficulty": 2, "character": 1, "shot": 0, "category": "th11.hard.marisa-a", "started": "2027-01-01T12:00:00+09:00"},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "gameover", "misses": 6, "bombs": 6, "lost_bombs": {"known": 29, "unknown_misses": 0}, "hits": {"deathbombs": 0, "shielded": 0, "unknown": 0}, "life_pieces": {"timeout": 0, "uncollected": 0, "unknown": 0}, "extends": 3, "reached": {"stage": 3, "section": "th11-3-boss-5"}, "nb": {"state": "broken", "at": {"tick": 28579, "stage": 3, "frame": 5954, "section": "th11-3-chapter-3"}, "maybe_earlier": false}, "nmnb": {"state": "broken", "at": {"tick": 18507, "stage": 2, "frame": 7826, "section": "th11-2-boss-3"}, "maybe_earlier": false}, "inconsistencies": 0, "frames": [543, 34917], "previous": null, "game": "th11", "difficulty": 2, "character": 1, "shot": 0, "category": "th11.hard.marisa-a", "started": "2027-01-01T12:00:00+09:00"},
+    "hits": {},
     "misses": [
       [7835, "th11-2-boss-3", 96, 3, 3],
       [2398, "th11-3-midboss-1", 96, 2, 4],
@@ -199,7 +207,11 @@
     ]
   },
   "hard-marisa-c": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "gameover", "misses": 9, "bombs": 48, "lost_bombs": {"known": 2, "unknown_misses": 0}, "life_pieces": {"timeout": 1, "uncollected": 0, "unknown": 0}, "extends": 6, "reached": {"stage": 6, "section": "th11-6-midboss-1"}, "frames": [566, 89511], "previous": null, "game": "th11", "difficulty": 2, "character": 1, "shot": 2, "category": "th11.hard.marisa-c", "started": "2027-01-01T12:00:00+09:00"},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "gameover", "misses": 9, "bombs": 48, "lost_bombs": {"known": 2, "unknown_misses": 0}, "hits": {"deathbombs": 3, "shielded": 31, "unknown": 0}, "life_pieces": {"timeout": 1, "uncollected": 0, "unknown": 0}, "extends": 6, "reached": {"stage": 6, "section": "th11-6-midboss-1"}, "nb": {"state": "broken", "at": {"tick": 6495, "stage": 1, "frame": 5930, "section": "th11-1-chapter-4"}, "maybe_earlier": false}, "nmnb": {"state": "broken", "at": {"tick": 6495, "stage": 1, "frame": 5930, "section": "th11-1-chapter-4"}, "maybe_earlier": false}, "inconsistencies": 0, "frames": [566, 89511], "previous": null, "game": "th11", "difficulty": 2, "character": 1, "shot": 2, "category": "th11.hard.marisa-c", "started": "2027-01-01T12:00:00+09:00"},
+    "hits": {
+      "deathbomb": [[12856, "th11-3-boss-5"], [26339, "th11-5-boss-7"], [1164, "th11-6-chapter-3"]],
+      "shielded": [[5930, "th11-1-chapter-4"], [4176, "th11-2-midboss-2"], [2465, "th11-3-midboss-1"], [6323, "th11-3-chapter-3"], [12349, "th11-3-boss-5"], [1251, "th11-4-midboss-1"], [4642, "th11-4-midboss-2"], [6578, "th11-4-chapter-6"], [9135, "th11-4-boss-1"], [11749, "th11-4-boss-3"], [12900, "th11-4-boss-4-marisa-c"], [16849, "th11-4-boss-6-marisa-c"], [17438, "th11-4-boss-6-marisa-c"], [1868, "th11-5-chapter-2"], [3585, "th11-5-chapter-3"], [5108, "th11-5-midboss-1"], [5651, "th11-5-midboss-2"], [8476, "th11-5-chapter-5"], [11855, "th11-5-boss-1"], [12827, "th11-5-boss-2"], [13490, "th11-5-boss-2"], [14983, "th11-5-boss-2"], [16017, "th11-5-boss-3"], [19974, "th11-5-boss-5"], [20361, "th11-5-boss-5"], [20852, "th11-5-boss-5"], [23576, "th11-5-boss-6"], [24437, "th11-5-boss-7"], [25306, "th11-5-boss-7"], [26390, "th11-5-boss-7"], [1192, "th11-6-chapter-3"]]
+    },
     "misses": [
       [5792, "th11-4-chapter-5", 13, 5, 0],
       [13564, "th11-4-boss-4-marisa-c", 7, 5, 0],
@@ -330,7 +342,10 @@
     ]
   },
   "lunatic-reimu-b": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "gameover", "misses": 8, "bombs": 39, "lost_bombs": {"known": 4, "unknown_misses": 0}, "life_pieces": {"timeout": 3, "uncollected": 0, "unknown": 0}, "extends": 5, "reached": {"stage": 5, "section": "th11-5-boss-2"}, "frames": [655, 66601], "previous": null, "game": "th11", "difficulty": 3, "character": 0, "shot": 1, "category": "th11.lunatic.reimu-b", "started": "2027-01-01T12:00:00+09:00"},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "gameover", "misses": 8, "bombs": 39, "lost_bombs": {"known": 4, "unknown_misses": 0}, "hits": {"deathbombs": 9, "shielded": 0, "unknown": 0}, "life_pieces": {"timeout": 3, "uncollected": 0, "unknown": 0}, "extends": 5, "reached": {"stage": 5, "section": "th11-5-boss-2"}, "nb": {"state": "broken", "at": {"tick": 9754, "stage": 1, "frame": 9100, "section": "th11-1-boss-4"}, "maybe_earlier": false}, "nmnb": {"state": "broken", "at": {"tick": 9754, "stage": 1, "frame": 9100, "section": "th11-1-boss-4"}, "maybe_earlier": false}, "inconsistencies": 0, "frames": [655, 66601], "previous": null, "game": "th11", "difficulty": 3, "character": 0, "shot": 1, "category": "th11.lunatic.reimu-b", "started": "2027-01-01T12:00:00+09:00"},
+    "hits": {
+      "deathbomb": [[5677, "th11-2-boss-1"], [4004, "th11-4-midboss-2"], [8517, "th11-4-intro"], [9976, "th11-4-boss-3"], [1796, "th11-5-chapter-2"], [2328, "th11-5-chapter-2"], [4125, "th11-5-midboss-1"], [8675, "th11-5-chapter-5"], [9811, "th11-5-chapter-6"]]
+    },
     "misses": [
       [4442, "th11-3-midboss-3", 5, 3, 0],
       [10341, "th11-3-boss-3", 14, 3, 0],
@@ -449,7 +464,10 @@
     ]
   },
   "normal-reimu-b": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "unknown", "misses": 3, "bombs": 31, "lost_bombs": {"known": 3, "unknown_misses": 0}, "life_pieces": {"timeout": 4, "uncollected": 2, "unknown": 0}, "extends": 8, "reached": {"stage": 6, "section": "th11-6-clear"}, "frames": [566, 108985], "previous": null, "game": "th11", "difficulty": 1, "character": 0, "shot": 1, "category": "th11.normal.reimu-b", "started": "2027-01-01T12:00:00+09:00"},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "unknown", "misses": 3, "bombs": 31, "lost_bombs": {"known": 3, "unknown_misses": 0}, "hits": {"deathbombs": 4, "shielded": 0, "unknown": 0}, "life_pieces": {"timeout": 4, "uncollected": 2, "unknown": 0}, "extends": 8, "reached": {"stage": 6, "section": "th11-6-clear"}, "nb": {"state": "broken", "at": {"tick": 10158, "stage": 2, "frame": 283, "section": "th11-2-chapter-1"}, "maybe_earlier": false}, "nmnb": {"state": "broken", "at": {"tick": 10158, "stage": 2, "frame": 283, "section": "th11-2-chapter-1"}, "maybe_earlier": false}, "inconsistencies": 0, "frames": [566, 108985], "previous": null, "game": "th11", "difficulty": 1, "character": 0, "shot": 1, "category": "th11.normal.reimu-b", "started": "2027-01-01T12:00:00+09:00"},
+    "hits": {
+      "deathbomb": [[10738, "th11-3-boss-4"], [9861, "th11-4-boss-2"], [3136, "th11-6-chapter-3"], [9792, "th11-6-boss-2"]]
+    },
     "misses": [
       [6515, "th11-4-chapter-6", 51, 5, 2],
       [21523, "th11-5-boss-6", 10, 7, 0],
@@ -592,7 +610,8 @@
     ]
   },
   "stage4-marisa-a": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "life_pieces": {"timeout": 0, "uncollected": 0, "unknown": 0}, "extends": 0, "reached": {"stage": 4, "section": "th11-4-clear"}, "frames": [659, 24143], "previous": null, "game": "th11", "difficulty": 1, "character": 1, "shot": 0, "category": "th11.normal.marisa-a", "started": "2027-01-01T12:00:00+09:00"},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "hits": {"deathbombs": 0, "shielded": 0, "unknown": 0}, "life_pieces": {"timeout": 0, "uncollected": 0, "unknown": 0}, "extends": 0, "reached": {"stage": 4, "section": "th11-4-clear"}, "nb": null, "nmnb": null, "inconsistencies": 0, "frames": [659, 24143], "previous": null, "game": "th11", "difficulty": 1, "character": 1, "shot": 0, "category": "th11.normal.marisa-a", "started": "2027-01-01T12:00:00+09:00"},
+    "hits": {},
     "misses": [],
     "bombs": {},
     "spells": {"captured": [], "failed": [43, 83, 87, 91]},
@@ -631,7 +650,8 @@
     ]
   },
   "stage4-marisa-b": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "life_pieces": {"timeout": 0, "uncollected": 0, "unknown": 0}, "extends": 0, "reached": {"stage": 4, "section": "th11-4-clear"}, "frames": [675, 26159], "previous": null, "game": "th11", "difficulty": 1, "character": 1, "shot": 1, "category": "th11.normal.marisa-b", "started": "2027-01-01T12:00:00+09:00"},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "hits": {"deathbombs": 0, "shielded": 0, "unknown": 0}, "life_pieces": {"timeout": 0, "uncollected": 0, "unknown": 0}, "extends": 0, "reached": {"stage": 4, "section": "th11-4-clear"}, "nb": null, "nmnb": null, "inconsistencies": 0, "frames": [675, 26159], "previous": null, "game": "th11", "difficulty": 1, "character": 1, "shot": 1, "category": "th11.normal.marisa-b", "started": "2027-01-01T12:00:00+09:00"},
+    "hits": {},
     "misses": [],
     "bombs": {},
     "spells": {"captured": [], "failed": [43, 95, 99, 103]},
@@ -670,7 +690,8 @@
     ]
   },
   "stage4-reimu-b": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "life_pieces": {"timeout": 0, "uncollected": 0, "unknown": 0}, "extends": 0, "reached": {"stage": 4, "section": "th11-4-clear"}, "frames": [656, 25540], "previous": null, "game": "th11", "difficulty": 1, "character": 0, "shot": 1, "category": "th11.normal.reimu-b", "started": "2027-01-01T12:00:00+09:00"},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "hits": {"deathbombs": 0, "shielded": 0, "unknown": 0}, "life_pieces": {"timeout": 0, "uncollected": 0, "unknown": 0}, "extends": 0, "reached": {"stage": 4, "section": "th11-4-clear"}, "nb": null, "nmnb": null, "inconsistencies": 0, "frames": [656, 25540], "previous": null, "game": "th11", "difficulty": 1, "character": 0, "shot": 1, "category": "th11.normal.reimu-b", "started": "2027-01-01T12:00:00+09:00"},
+    "hits": {},
     "misses": [],
     "bombs": {},
     "spells": {"captured": [], "failed": [43, 59, 63, 67]},
@@ -709,7 +730,8 @@
     ]
   },
   "stage4-reimu-c": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "life_pieces": {"timeout": 1, "uncollected": 0, "unknown": 0}, "extends": 0, "reached": {"stage": 4, "section": "th11-4-clear"}, "frames": [661, 33945], "previous": null, "game": "th11", "difficulty": 1, "character": 0, "shot": 2, "category": "th11.normal.reimu-c", "started": "2027-01-01T12:00:00+09:00"},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "hits": {"deathbombs": 0, "shielded": 0, "unknown": 0}, "life_pieces": {"timeout": 1, "uncollected": 0, "unknown": 0}, "extends": 0, "reached": {"stage": 4, "section": "th11-4-clear"}, "nb": null, "nmnb": null, "inconsistencies": 0, "frames": [661, 33945], "previous": null, "game": "th11", "difficulty": 1, "character": 0, "shot": 2, "category": "th11.normal.reimu-c", "started": "2027-01-01T12:00:00+09:00"},
+    "hits": {},
     "misses": [],
     "bombs": {},
     "spells": {"captured": [], "failed": [43, 71, 75, 79]},

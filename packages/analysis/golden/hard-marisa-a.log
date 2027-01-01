@@ -5,6 +5,8 @@ ecl	0	6bc4608d
 ecl	1	052a4afc
 main	0	68240	1.000
 spell	0	0
+player	1
+bombing	0
 lives	2
 life_pieces	0
 sample	0
@@ -740,6 +742,8 @@ ecl	0	8b9f0ab8
 ecl	1	052a4afc
 main	-	-	-
 spell	0	0
+player	1
+bombing	0
 lives	3
 life_pieces	2
 sample	74
@@ -749,6 +753,8 @@ ecl	0	8b9f0ab8
 ecl	1	052a4afc
 main	0	61876	1.000
 spell	0	0
+player	1
+bombing	0
 lives	3
 life_pieces	2
 sample	74
@@ -1028,11 +1034,18 @@ f	18322	2	7641
 boss	0	0	7132
 f	18506	2	7825
 life_pieces	1
+f	18507	2	7826
+player	4
 f	18516	2	7835
+player	2
 lives	3
 miss	player=4>2	lives=4>3	power=96	bombing=0
 f	18521	2	7840
 sample	0
+f	18546	2	7865
+player	0
+f	18606	2	7925
+player	1
 f	18641	2	7960
 sample	24
 f	18651	2	7970
@@ -1145,6 +1158,8 @@ ecl	0	1afe5900
 ecl	1	052a4afc
 main	-	-	-
 spell	0	0
+player	1
+bombing	0
 lives	3
 life_pieces	3
 sample	96
@@ -1154,6 +1169,8 @@ ecl	0	1afe5900
 ecl	1	052a4afc
 main	0	84712	1.000
 spell	0	0
+player	1
+bombing	0
 lives	3
 life_pieces	3
 sample	96
@@ -1243,13 +1260,18 @@ f	24919	3	2294
 boss	0	0	59420
 f	24921	3	2296
 boss	0	0	46380
+f	25014	3	2389
+player	4
 f	25023	3	2398
+player	2
 lives	2
 miss	player=4>2	lives=3>2	power=96	bombing=0
 f	25035	3	2410
 sample	0
 f	25041	3	2416
 boss	0	0	46428
+f	25053	3	2428
+player	0
 f	25101	3	2476
 boss	0	0	58244
 f	25103	3	2478
@@ -1264,6 +1286,7 @@ f	25111	3	2486
 boss	0	0	58604
 f	25113	3	2488
 boss	0	0	58244
+player	1
 f	25115	3	2490
 boss	0	0	58424
 f	25117	3	2492
@@ -1310,11 +1333,18 @@ f	25327	3	2702
 boss	0	0	59420
 f	25329	3	2704
 boss	0	0	46580
+f	25339	3	2714
+player	4
 f	25348	3	2723
+player	2
 lives	1
 miss	player=4>2	lives=2>1	power=84	bombing=0
 f	25355	3	2730
 sample	0
+f	25378	3	2753
+player	0
+f	25438	3	2813
+player	1
 f	25449	3	2824
 boss	0	0	46628
 f	25455	3	2830
@@ -1363,13 +1393,20 @@ f	25903	3	3278
 boss	0	0	48092
 f	25963	3	3338
 boss	0	0	47328
+f	25965	3	3340
+player	4
 f	25974	3	3349
+player	2
 lives	0
 miss	player=4>2	lives=1>0	power=84	bombing=0
 f	25985	3	3360
 sample	0
+f	26004	3	3379
+player	0
 f	26023	3	3398
 boss	0	0	47376
+f	26064	3	3439
+player	1
 f	26093	3	3468
 boss	0	0	48092
 f	26105	3	3480
@@ -1455,10 +1492,13 @@ main	0	66508	-59.000
 f	28469	3	5844
 main	0	66860	-179.000
 f	28579	3	5954
+bombing	1
 bomb	player=1	bombing=0>1	time=0>1	power=96>84
 sample	84
 f	28649	3	6024
 main	0	66968	-59.000
+f	28670	3	6045
+bombing	0
 f	28709	3	6084
 main	0	67076	-49.000
 f	28759	3	6134
@@ -1498,8 +1538,11 @@ sample	96
 f	29309	3	6684
 main	0	85096	-19.000
 f	29323	3	6698
+bombing	1
 bomb	player=1	bombing=0>1	time=91>1	power=96>84
 sample	84
+f	29414	3	6789
+bombing	0
 f	29425	3	6800
 sample	86
 f	29489	3	6864
@@ -1861,7 +1904,10 @@ boss	0	0	10120
 sample	96
 f	32487	3	9862
 boss	0	0	7620
+f	32526	3	9901
+player	4
 f	32535	3	9910
+player	2
 lives	0
 miss	player=4>2	lives=1>0	power=96	bombing=0
 f	32545	3	9920
@@ -1886,12 +1932,15 @@ f	32563	3	9938
 boss	0	0	10936
 f	32565	3	9940
 boss	0	0	10568
+player	0
 f	32567	3	9942
 boss	0	0	10752
 f	32569	3	9944
 boss	0	0	10936
 f	32571	3	9946
 boss	0	0	7520
+f	32625	3	10000
+player	1
 f	32645	3	10020
 sample	3
 f	32655	3	10030
@@ -1951,11 +2000,15 @@ boss	0	0	10936
 f	32829	3	10204
 boss	0	0	7520
 f	32861	3	10236
+bombing	1
 bomb	player=1	bombing=0>1	time=91>1	power=96>84
 sample	84
 f	32919	3	10294
 boss	0	0	7568
+f	32952	3	10327
+bombing	0
 f	32974	3	10349
+bombing	1
 bomb	player=1	bombing=0>1	time=91>1	power=84>72
 sample	72
 f	32979	3	10354
@@ -1988,7 +2041,9 @@ f	33063	3	10438
 boss	0	0	10568
 f	33065	3	10440
 boss	0	0	10752
+bombing	0
 f	33066	3	10441
+bombing	1
 bomb	player=1	bombing=0>1	time=91>1	power=72>60
 sample	60
 f	33067	3	10442
@@ -2013,7 +2068,10 @@ f	33085	3	10460
 boss	0	0	10936
 f	33087	3	10462
 boss	0	0	7520
+f	33157	3	10532
+bombing	0
 f	33161	3	10536
+bombing	1
 bomb	player=1	bombing=0>1	time=91>1	power=60>48
 sample	48
 f	33177	3	10552
@@ -2025,6 +2083,7 @@ f	33195	3	10570
 spell	36	99
 f	33252	3	10627
 spell	36	67
+bombing	0
 f	33254	3	10629
 boss	0	0	18204
 f	33314	3	10689
@@ -2070,7 +2129,10 @@ f	34761	3	12136
 boss	0	0	12744
 f	34821	3	12196
 boss	0	0	11932
+f	34867	3	12242
+player	4
 f	34876	3	12251
+player	2
 lives	-1
 miss	player=4>2	lives=0>-1	power=58	bombing=0
 credit_end	1	gameover

@@ -5,6 +5,8 @@ ecl	0	6bc4608d
 ecl	1	052a4afc
 main	0	68240	1.000
 spell	0	0
+player	1
+bombing	0
 lives	2
 life_pieces	0
 sample	0
@@ -730,8 +732,11 @@ f	9626	1	8972
 boss	0	0	12520
 f	9754	1	9100
 spell	9	65
+bombing	1
 bomb	player=1	bombing=0>1	time=0>1	power=72>52
 sample	52
+f	9963	1	9309
+bombing	0
 f	10006	1	9352
 boss	0	0	12824
 f	10040	1	9386
@@ -754,6 +759,8 @@ ecl	0	8b9f0ab8
 ecl	1	052a4afc
 main	-	-	-
 spell	0	0
+player	1
+bombing	0
 lives	3
 life_pieces	2
 sample	59
@@ -763,6 +770,8 @@ ecl	0	8b9f0ab8
 ecl	1	052a4afc
 main	0	61876	1.000
 spell	0	0
+player	1
+bombing	0
 lives	3
 life_pieces	2
 sample	59
@@ -1001,6 +1010,7 @@ main	0	52604	-19.000
 f	15667	2	5321
 main	0	62268	41.000
 f	15773	2	5427
+bombing	1
 bomb	player=1	bombing=0>1	time=0>1	power=80>60
 sample	60
 f	15787	2	5441
@@ -1013,9 +1023,17 @@ boss	0	0	3320
 boss_timeout	0	0
 f	15944	2	5598
 boss	0	0	3832
+f	15982	2	5636
+bombing	0
+f	16023	2	5677
+player	4
 f	16031	2	5685
+player	1
+bombing	1
 bomb	player=4>1	bombing=0>1	time=209>1	power=61>41
 sample	41
+f	16240	2	5894
+bombing	0
 f	16309	2	5963
 boss	0	0	9460
 spell	17	3
@@ -1034,8 +1052,11 @@ f	16579	2	6233
 boss	0	0	9776
 f	17315	2	6969
 spell	17	65
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=41>21
 sample	21
+f	17524	2	7178
+bombing	0
 f	17658	2	7312
 boss	0	0	6996
 spell	17	64
@@ -1180,6 +1201,7 @@ f	21867	2	11521
 boss	0	0	22948
 f	21892	2	11546
 spell	25	65
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=31>11
 sample	11
 f	21927	2	11581
@@ -1191,6 +1213,8 @@ boss	0	0	22908
 f	22092	2	11746
 boss	0	0	25288
 boss_timeout	0	0
+f	22101	2	11755
+bombing	0
 f	22152	2	11806
 boss	0	-
 spell	25	64
@@ -1205,6 +1229,8 @@ ecl	0	1afe5900
 ecl	1	052a4afc
 main	-	-	-
 spell	0	0
+player	1
+bombing	0
 lives	4
 life_pieces	2
 sample	19
@@ -1214,6 +1240,8 @@ ecl	0	1afe5900
 ecl	1	052a4afc
 main	0	84712	1.000
 spell	0	0
+player	1
+bombing	0
 lives	4
 life_pieces	2
 sample	19
@@ -1284,6 +1312,7 @@ main	0	64192	-19.000
 f	23840	3	1421
 main	0	64316	-159.000
 f	23991	3	1572
+bombing	1
 bomb	player=1	bombing=0>1	time=0>1	power=33>13
 sample	13
 f	24000	3	1581
@@ -1300,6 +1329,7 @@ f	24180	3	1761
 main	0	64796	-19.000
 f	24200	3	1781
 main	0	64956	-99.000
+bombing	0
 f	24299	3	1880
 sample	21
 f	24300	3	1881
@@ -1367,12 +1397,15 @@ boss	0	0	58604
 f	24918	3	2499
 boss	0	0	46480
 f	24930	3	2511
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=23>3
 sample	3
 f	25038	3	2619
 boss	0	0	46528
 f	25089	3	2670
 boss	0	0	47068
+f	25139	3	2720
+bombing	0
 f	25149	3	2730
 boss	0	0	48092
 f	25169	3	2750
@@ -1430,13 +1463,19 @@ f	26662	3	4243
 boss	0	0	53980
 f	26852	3	4433
 spell	29	65
+player	4
 f	26861	3	4442
+player	2
 lives	3
 miss	player=4>2	lives=4>3	power=5	bombing=0
 f	26869	3	4450
 sample	0
 f	26882	3	4463
 boss	0	0	54028
+f	26891	3	4472
+player	0
+f	26951	3	4532
+player	1
 f	27002	3	4583
 boss	0	0	51964
 f	27009	3	4590
@@ -1446,6 +1485,7 @@ boss	0	0	52012
 f	27342	3	4923
 boss	0	0	53980
 f	27498	3	5079
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=45>25
 sample	25
 f	27561	3	5142
@@ -1461,6 +1501,8 @@ f	27678	3	5259
 main	0	84980	41.000
 boss	0	0	48540
 boss_timeout	0	0
+f	27707	3	5288
+bombing	0
 f	27709	3	5290
 sample	30
 f	27719	3	5300
@@ -1500,6 +1542,7 @@ main	0	67184	-39.000
 f	28548	3	6129
 main	0	67292	-59.000
 f	28568	3	6149
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=38>18
 sample	18
 f	28608	3	6189
@@ -1512,6 +1555,8 @@ f	28739	3	6320
 sample	20
 f	28758	3	6339
 main	0	67724	-59.000
+f	28777	3	6358
+bombing	0
 f	28818	3	6399
 main	0	67920	-79.000
 f	28859	3	6440
@@ -1525,12 +1570,15 @@ main	0	68312	-79.000
 f	29058	3	6639
 main	0	85096	-19.000
 f	29082	3	6663
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=24>4
 sample	4
 f	29238	3	6819
 main	0	85116	160.000
 f	29258	3	6839
 boss	0	0	4156
+f	29291	3	6872
+bombing	0
 f	29352	3	6933
 main	0	85132	160.000
 boss	0	0	5296
@@ -1883,6 +1931,8 @@ f	32622	3	10203
 boss	0	0	7520
 f	32692	3	10273
 boss	0	0	7568
+f	32751	3	10332
+player	4
 f	32752	3	10333
 boss	0	0	9608
 f	32754	3	10335
@@ -1893,6 +1943,7 @@ f	32758	3	10339
 boss	0	0	9608
 f	32760	3	10341
 boss	0	0	9864
+player	2
 lives	3
 miss	player=4>2	lives=4>3	power=14	bombing=0
 f	32762	3	10343
@@ -1913,6 +1964,8 @@ f	32774	3	10355
 boss	0	0	10120
 f	32776	3	10357
 boss	0	0	7620
+f	32790	3	10371
+player	0
 f	32836	3	10417
 boss	0	0	10568
 f	32838	3	10419
@@ -1929,6 +1982,7 @@ f	32848	3	10429
 boss	0	0	10568
 f	32850	3	10431
 boss	0	0	10752
+player	1
 f	32852	3	10433
 boss	0	0	10936
 f	32854	3	10435
@@ -1970,6 +2024,7 @@ boss	0	0	10120
 f	33014	3	10595
 boss	0	0	7620
 f	33039	3	10620
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=45>25
 sample	25
 f	33074	3	10655
@@ -2007,6 +2062,7 @@ f	33204	3	10785
 spell	37	99
 f	33248	3	10829
 spell	37	67
+bombing	0
 f	33263	3	10844
 boss	0	0	18204
 f	33323	3	10904
@@ -2019,10 +2075,13 @@ f	33803	3	11384
 boss	0	0	18700
 f	33904	3	11485
 spell	37	65
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=25>5
 sample	5
 f	33963	3	11544
 boss	0	0	18604
+f	34113	3	11694
+bombing	0
 f	34123	3	11704
 boss	0	0	18700
 f	34283	3	11864
@@ -2068,14 +2127,21 @@ f	35372	3	12953
 boss	0	0	11932
 f	35432	3	13013
 boss	0	0	11980
+f	35493	3	13074
+player	4
 f	35502	3	13083
 boss	0	0	12744
+player	2
 lives	2
 miss	player=4>2	lives=3>2	power=15	bombing=0
 f	35509	3	13090
 sample	0
+f	35532	3	13113
+player	0
 f	35562	3	13143
 boss	0	0	11932
+f	35592	3	13173
+player	1
 f	35619	3	13200
 sample	42
 f	35622	3	13203
@@ -2109,6 +2175,7 @@ f	36327	3	13908
 boss	0	0	27004
 f	36378	3	13959
 spell	41	65
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=64>44
 sample	44
 f	36387	3	13968
@@ -2119,6 +2186,8 @@ f	36507	3	14088
 boss	0	0	27204
 f	36567	3	14148
 boss	0	0	27328
+f	36587	3	14168
+bombing	0
 f	36737	3	14318
 boss	0	0	26408
 f	36767	3	14348
@@ -2159,6 +2228,8 @@ ecl	6	245192bb
 ecl	7	3108e635
 main	-	-	-
 spell	0	0
+player	1
+bombing	0
 lives	2
 life_pieces	2
 sample	54
@@ -2174,6 +2245,8 @@ ecl	6	245192bb
 ecl	7	3108e635
 main	0	63352	-59.000
 spell	0	0
+player	1
+bombing	0
 lives	2
 life_pieces	2
 sample	54
@@ -2250,6 +2323,7 @@ boss	0	0	31704
 f	38606	4	1081
 boss	0	0	32268
 f	38607	4	1082
+bombing	1
 bomb	player=1	bombing=0>1	time=0>1	power=67>47
 sample	47
 f	38646	4	1121
@@ -2268,6 +2342,7 @@ f	38786	4	1261
 boss	0	0	31704
 f	38816	4	1291
 boss	0	0	32268
+bombing	0
 f	38856	4	1331
 boss	0	-
 f	38938	4	1413
@@ -2275,6 +2350,7 @@ life_pieces	3
 f	38945	4	1420
 sample	58
 f	38966	4	1441
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=58>38
 sample	38
 f	39005	4	1480
@@ -2283,6 +2359,8 @@ f	39006	4	1481
 main	0	38776	-239.000
 f	39055	4	1530
 sample	41
+f	39175	4	1650
+bombing	0
 f	39246	4	1721
 main	0	38844	-119.000
 f	39366	4	1841
@@ -2304,6 +2382,7 @@ main	0	42616	-119.000
 f	40196	4	2671
 main	0	42732	-19.000
 f	40211	4	2686
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=41>21
 sample	21
 f	40216	4	2691
@@ -2316,6 +2395,8 @@ f	40376	4	2851
 main	0	43196	-19.000
 f	40396	4	2871
 main	0	63612	-119.000
+f	40420	4	2895
+bombing	0
 f	40516	4	2991
 main	0	38124	-4.000
 f	40521	4	2996
@@ -2408,7 +2489,11 @@ f	41525	4	4000
 boss	0	0	33148
 f	41526	4	4001
 main	0	44672	-9.000
+f	41529	4	4004
+player	4
 f	41530	4	4005
+player	1
+bombing	1
 bomb	player=4>1	bombing=0>1	time=209>1	power=33>13
 sample	13
 f	41536	4	4011
@@ -2433,6 +2518,8 @@ f	41726	4	4201
 main	0	45236	-9.000
 f	41736	4	4211
 main	0	45304	-9.000
+f	41739	4	4214
+bombing	0
 f	41746	4	4221
 main	0	45372	-9.000
 f	41756	4	4231
@@ -2523,6 +2610,7 @@ main	0	39668	-119.000
 f	43105	4	5580
 sample	32
 f	43123	4	5598
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=33>13
 sample	13
 f	43135	4	5610
@@ -2533,6 +2621,8 @@ f	43196	4	5671
 main	0	39740	-119.000
 f	43316	4	5791
 main	0	39812	-119.000
+f	43332	4	5807
+bombing	0
 f	43436	4	5911
 main	0	39884	-119.000
 f	43515	4	5990
@@ -2564,6 +2654,7 @@ sample	35
 f	43925	4	6400
 sample	36
 f	43935	4	6410
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=36>16
 sample	16
 f	43986	4	6461
@@ -2578,6 +2669,8 @@ f	44025	4	6500
 sample	20
 f	44026	4	6501
 main	0	42616	-119.000
+f	44144	4	6619
+bombing	0
 f	44146	4	6621
 main	0	42732	-19.000
 f	44166	4	6641
@@ -2590,13 +2683,20 @@ f	44326	4	6801
 main	0	43196	-19.000
 f	44346	4	6821
 main	0	63916	-179.000
+f	44499	4	6974
+player	4
 f	44508	4	6983
+player	2
 lives	1
 miss	player=4>2	lives=2>1	power=20	bombing=0
 f	44515	4	6990
 sample	0
 f	44526	4	7001
 main	0	45948	-179.000
+f	44538	4	7013
+player	0
+f	44598	4	7073
+player	1
 f	44625	4	7100
 sample	43
 f	44635	4	7110
@@ -2616,6 +2716,7 @@ sample	80
 f	45616	4	8091
 life_pieces	4
 f	45736	4	8211
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=80>60
 sample	60
 f	45846	4	8321
@@ -2624,9 +2725,14 @@ f	45893	4	8368
 main	0	64052	0.000
 boss	0	0	4128
 boss_timeout	0	0
+f	45945	4	8420
+bombing	0
 f	46042	4	8517
 boss	0	0	9576
+player	4
 f	46050	4	8525
+player	1
+bombing	1
 bomb	player=4>1	bombing=0>1	time=209>1	power=60>40
 sample	40
 f	46162	4	8637
@@ -2640,6 +2746,7 @@ f	46229	4	8704
 boss	0	0	18804
 f	46259	4	8734
 spell	45	67
+bombing	0
 f	46349	4	8824
 boss	0	0	18948
 f	46469	4	8944
@@ -2686,7 +2793,11 @@ f	47425	4	9900
 sample	50
 f	47436	4	9911
 boss	0	0	13536
+f	47501	4	9976
+player	4
 f	47508	4	9983
+player	1
+bombing	1
 bomb	player=4>1	bombing=0>1	time=209>1	power=50>30
 sample	30
 f	47556	4	10031
@@ -2697,6 +2808,8 @@ f	47684	4	10159
 boss	0	0	22296
 f	47715	4	10190
 sample	34
+f	47717	4	10192
+bombing	0
 f	47718	4	10193
 life_pieces	2
 f	47725	4	10200
@@ -2710,6 +2823,7 @@ f	47817	4	10292
 boss	0	3	884
 f	47855	4	10330
 spell	61	65
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=45>25
 sample	25
 f	47867	4	10342
@@ -2724,6 +2838,8 @@ f	48037	4	10512
 boss	0	3	1028
 f	48057	4	10532
 boss	0	3	884
+f	48064	4	10539
+bombing	0
 f	48107	4	10582
 boss	0	3	960
 f	48157	4	10632
@@ -2780,13 +2896,23 @@ f	48970	4	11445
 boss	0	3	8136
 f	49360	4	11835
 spell	65	65
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=35>15
 sample	15
+f	49569	4	12044
+bombing	0
+f	50085	4	12560
+player	4
 f	50094	4	12569
+player	2
 lives	1
 miss	player=4>2	lives=2>1	power=15	bombing=0
 f	50105	4	12580
 sample	0
+f	50124	4	12599
+player	0
+f	50184	4	12659
+player	1
 f	50215	4	12690
 sample	64
 f	50414	4	12889
@@ -2863,6 +2989,7 @@ f	51624	4	14099
 boss	0	3	13844
 f	51639	4	14114
 spell	69	69
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=74>54
 sample	54
 f	51652	4	14127
@@ -2881,6 +3008,8 @@ f	51784	4	14259
 boss	0	3	13844
 f	51824	4	14299
 boss	0	3	13636
+f	51848	4	14323
+bombing	0
 f	51864	4	14339
 boss	0	3	13844
 f	51904	4	14379
@@ -2916,6 +3045,7 @@ boss	0	3	13636
 f	52497	4	14972
 spell	69	69
 f	52500	4	14975
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=54>34
 sample	34
 f	52504	4	14979
@@ -2932,6 +3062,8 @@ f	52664	4	15139
 boss	0	3	13844
 f	52704	4	15179
 boss	0	3	13636
+f	52709	4	15184
+bombing	0
 f	52744	4	15219
 boss	0	3	13844
 f	52784	4	15259
@@ -2983,6 +3115,8 @@ ecl	6	-
 ecl	7	-
 main	-	-	-
 spell	0	0
+player	1
+bombing	0
 lives	1
 life_pieces	4
 sample	44
@@ -2994,6 +3128,8 @@ ecl	2	cc99f559
 ecl	3	f13d246c
 main	0	26516	-59.000
 spell	0	0
+player	1
+bombing	0
 lives	1
 life_pieces	4
 sample	44
@@ -3075,7 +3211,11 @@ f	55113	5	1581
 main	0	8176	-159.000
 f	55273	5	1741
 main	0	8244	-159.000
+f	55328	5	1796
+player	4
 f	55335	5	1803
+player	1
+bombing	1
 bomb	player=4>1	bombing=0>1	time=0>1	power=61>41
 sample	41
 f	55433	5	1901
@@ -3084,13 +3224,19 @@ f	55462	5	1930
 sample	42
 f	55472	5	1940
 sample	43
+f	55544	5	2012
+bombing	0
 f	55572	5	2040
 sample	44
 f	55603	5	2071
 main	0	8380	-159.000
 f	55763	5	2231
 main	0	8448	-159.000
+f	55860	5	2328
+player	4
 f	55861	5	2329
+player	1
+bombing	1
 bomb	player=4>1	bombing=0>1	time=209>1	power=44>24
 sample	24
 f	55923	5	2391
@@ -3099,6 +3245,8 @@ f	55952	5	2420
 sample	26
 f	55962	5	2430
 sample	27
+f	56070	5	2538
+bombing	0
 f	56103	5	2571
 main	0	26640	-399.000
 f	56242	5	2710
@@ -3186,6 +3334,7 @@ sample	37
 f	57302	5	3770
 sample	38
 f	57317	5	3785
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=38>18
 sample	18
 f	57323	5	3791
@@ -3204,9 +3353,15 @@ f	57454	5	3922
 boss	0	2	848
 f	57514	5	3982
 boss	0	2	1104
+f	57526	5	3994
+bombing	0
 f	57614	5	4082
 boss	0	2	1168
+f	57657	5	4125
+player	4
 f	57660	5	4128
+player	1
+bombing	1
 bomb	player=4>1	bombing=0>1	time=209>1	power=21>1
 sample	1
 f	57674	5	4142
@@ -3215,6 +3370,8 @@ f	57774	5	4242
 boss	0	2	1296
 f	57824	5	4292
 boss	0	2	5192
+f	57869	5	4337
+bombing	0
 f	57884	5	4352
 boss	0	2	5256
 f	57985	5	4453
@@ -3230,11 +3387,18 @@ f	58184	5	4652
 boss	0	2	5192
 f	58244	5	4712
 boss	0	2	5256
+f	58258	5	4726
+player	4
 f	58267	5	4735
+player	2
 lives	1
 miss	player=4>2	lives=2>1	power=3	bombing=0
 f	58272	5	4740
 sample	0
+f	58297	5	4765
+player	0
+f	58357	5	4825
+player	1
 f	58364	5	4832
 boss	0	2	5320
 f	58382	5	4850
@@ -3284,13 +3448,19 @@ f	59098	5	5566
 boss	0	2	15304
 f	59101	5	5569
 spell	121	65
+player	4
 f	59110	5	5578
+player	2
 lives	0
 miss	player=4>2	lives=1>0	power=64	bombing=0
 f	59122	5	5590
 sample	0
+f	59140	5	5608
+player	0
 f	59183	5	5651
 main	0	11092	-19.000
+f	59200	5	5668
+player	1
 f	59203	5	5671
 main	0	11256	-19.000
 f	59223	5	5691
@@ -3382,6 +3552,7 @@ main	0	11256	-19.000
 f	59783	5	6251
 main	0	11092	-19.000
 f	59788	5	6256
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=80>60
 sample	60
 f	59803	5	6271
@@ -3412,6 +3583,8 @@ f	59978	5	6446
 boss	0	2	13540
 f	59983	5	6451
 main	0	11092	-19.000
+f	59997	5	6465
+bombing	0
 f	60003	5	6471
 main	0	11256	-19.000
 f	60008	5	6476
@@ -3508,10 +3681,13 @@ main	0	11256	-19.000
 f	60783	5	7251
 main	0	26796	-239.000
 f	60852	5	7320
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=70>50
 sample	50
 f	61023	5	7491
 main	0	11744	-19.000
+f	61061	5	7529
+bombing	0
 f	61152	5	7620
 sample	51
 f	61183	5	7651
@@ -3535,6 +3711,7 @@ sample	59
 f	61402	5	7870
 sample	60
 f	61425	5	7893
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=60>40
 sample	40
 f	61472	5	7940
@@ -3559,6 +3736,8 @@ f	61552	5	8020
 sample	55
 f	61592	5	8060
 sample	56
+f	61634	5	8102
+bombing	0
 f	61663	5	8131
 main	0	13488	-19.000
 f	61682	5	8150
@@ -3607,7 +3786,11 @@ f	62102	5	8570
 sample	77
 f	62143	5	8611
 main	0	26848	-99.000
+f	62207	5	8675
+player	4
 f	62213	5	8681
+player	1
+bombing	1
 bomb	player=4>1	bombing=0>1	time=209>1	power=77>57
 sample	57
 f	62243	5	8711
@@ -3636,6 +3819,8 @@ f	62383	5	8851
 main	0	15512	-19.000
 f	62403	5	8871
 main	0	15676	-19.000
+f	62422	5	8890
+bombing	0
 f	62423	5	8891
 main	0	15840	-19.000
 f	62443	5	8911
@@ -3659,6 +3844,7 @@ main	0	15512	-19.000
 f	62603	5	9071
 main	0	15676	-19.000
 f	62606	5	9074
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=62>43
 sample	43
 f	62623	5	9091
@@ -3685,6 +3871,8 @@ f	62783	5	9251
 main	0	15512	-19.000
 f	62803	5	9271
 main	0	15676	-19.000
+f	62815	5	9283
+bombing	0
 f	62823	5	9291
 main	0	15840	-19.000
 f	62843	5	9311
@@ -3727,11 +3915,17 @@ f	63243	5	9711
 main	0	5668	-4.000
 f	63323	5	9791
 main	0	5960	-229.000
+f	63343	5	9811
+player	4
 f	63346	5	9814
+player	1
+bombing	1
 bomb	player=4>1	bombing=0>1	time=209>1	power=65>45
 sample	45
 f	63553	5	10021
 main	0	6308	-4.000
+f	63555	5	10023
+bombing	0
 f	63633	5	10101
 main	0	6600	-239.000
 f	63702	5	10170
@@ -3815,6 +4009,7 @@ boss	0	3	3824
 f	65044	5	11512
 boss	0	3	3892
 f	65137	5	11605
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=60>40
 sample	40
 f	65164	5	11632
@@ -3825,6 +4020,8 @@ f	65284	5	11752
 boss	0	3	3784
 f	65344	5	11812
 boss	0	3	3824
+f	65346	5	11814
+bombing	0
 f	65404	5	11872
 boss	0	3	3892
 f	65418	5	11886
@@ -3842,12 +4039,21 @@ f	65615	5	12083
 life_pieces	1
 f	65856	5	12324
 spell	125	65
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=40>20
 sample	20
+f	66065	5	12533
+bombing	0
 f	66216	5	12684
+bombing	1
 bomb	player=1	bombing=0>1	time=209>1	power=20>0
 sample	0
+f	66425	5	12893
+bombing	0
+f	66551	5	13019
+player	4
 f	66560	5	13028
+player	2
 lives	-1
 miss	player=4>2	lives=0>-1	power=0	bombing=0
 credit_end	1	gameover

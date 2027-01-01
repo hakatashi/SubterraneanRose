@@ -78,6 +78,9 @@ pub enum Row<'a> {
     /// The remaining frames of the attack.
     Timer(Option<i64>),
     Spell(Option<Spell>),
+    /// The state of the player, and whether there is a bomb.
+    Player(Option<i64>),
+    Bombing(Option<i64>),
     Sample {
         power: Option<i64>,
     },
@@ -109,6 +112,8 @@ pub struct Spell {
 pub struct Bomb {
     /// Before and after the bomb.
     pub power: Option<[i64; 2]>,
+    /// The state of the player before the bomb.
+    pub player_before: Option<i64>,
 }
 
 /// Which columns a `sample` row has.
@@ -289,8 +294,11 @@ fn parse(line: &str, sample: Sample) -> Option<Row<'_>> {
         }
         "lives" => value(columns.next()).map(Row::Lives),
         "life_pieces" => value(columns.next()).map(Row::LifePieces),
-        "clock" | "player" | "bombing" | "bombs" | "bomb_pieces" | "continues" | "keys" | "msg"
-        | "flags" | "mode" => value(columns.next()).map(|_| Row::Other),
+        "player" => value(columns.next()).map(Row::Player),
+        "bombing" => value(columns.next()).map(Row::Bombing),
+        "clock" | "bombs" | "bomb_pieces" | "continues" | "keys" | "msg" | "flags" | "mode" => {
+            value(columns.next()).map(|_| Row::Other)
+        }
         "spell" => {
             let (number, flags) = (value(columns.next())?, value(columns.next())?);
             Some(Row::Spell(number.zip(flags).map(|(number, flags)| Spell {
@@ -349,7 +357,12 @@ fn parse(line: &str, sample: Sample) -> Option<Row<'_>> {
             let columns: Vec<_> = columns.collect();
             let valid = columns.iter().all(|c| c.contains('='));
             let power = || values(&columns, "power").and_then(|(a, b)| Some([a?, b?]));
-            valid.then(|| Row::Bomb(Bomb { power: power() }))
+            valid.then(|| {
+                Row::Bomb(Bomb {
+                    power: power(),
+                    player_before: values(&columns, "player").and_then(|(before, _)| before),
+                })
+            })
         }
         "credit" => {
             integer(columns.next())?;
