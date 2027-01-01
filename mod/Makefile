@@ -8,7 +8,7 @@ LDFLAGS := -s -static
 B := build
 LOADER := src/loader/loader.cpp
 
-all: $(B)/dinput8.dll $(B)/throse_thcrap.dll $(B)/throse.dll $(B)/fake_recorder.dll $(B)/load_test.exe $(B)/loader_test.exe $(B)/rows_test.exe \
+all: $(B)/dinput8.dll $(B)/throse_thcrap.dll $(B)/throse.dll $(B)/fake_recorder.dll $(B)/load_test.exe $(B)/loader_test.exe $(B)/rows_test.exe $(B)/th11_replay_test.exe \
 	$(B)/scenario/scenario_driver.dll $(B)/scenario/scenario_launch.exe
 
 $(B)/dinput8.dll: $(LOADER) src/loader/dinput8_proxy.cpp src/loader/dinput8.def
@@ -24,8 +24,12 @@ $(B)/%.exe: tests/%.cpp $(wildcard src/*/*.h) Makefile
 	@mkdir -p $(B)
 	$(CXX) $(CXXFLAGS) -municode $(LDFLAGS) -o $@ $(filter %.cpp,$^) $(LIBS)
 
-$(B)/rows_test.exe: src/recorder/rows.cpp src/recorder/ecl.cpp src/recorder/runs.cpp src/recorder/sender.cpp src/recorder/writer.cpp
+$(B)/rows_test.exe: src/recorder/rows.cpp src/recorder/ecl.cpp src/recorder/runs.cpp src/recorder/replay.cpp src/recorder/sender.cpp src/recorder/writer.cpp
 $(B)/rows_test.exe: LIBS := -lbcrypt
+
+$(B)/th11_replay_test.exe: src/recorder/th11_replay.cpp src/recorder/replay.cpp
+# It needs the addresses of the game.
+$(B)/th11_replay_test.exe: LIBS := -Wl,--image-base,0x400000,--disable-dynamicbase
 
 # The recorder with measurements (src/recorder/measure.h). In its own folder, because it must never be distributed.
 # The other files are copied, so that `scenarios/run.py --build build/measure` can use it.
@@ -49,6 +53,7 @@ test: all
 	wine $(B)/load_test.exe $(B)
 	wine $(B)/loader_test.exe $(B)
 	wine $(B)/rows_test.exe
+	wine $(B)/th11_replay_test.exe
 
 clean:
 	rm -rf $(B)

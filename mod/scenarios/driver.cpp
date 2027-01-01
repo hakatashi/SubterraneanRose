@@ -1,12 +1,12 @@
 // Plays the game automatically. Only for tests; never distributed.
-// It replaces the keyboard and the clock of the game, and follows the steps in the environment variable
-// THROSE_SCENARIO (separated by spaces). They are described in docs/procedures/scenarios-on-wine.md.
+// It replaces the keyboard and the clock of the game, takes away the gamepad, and follows the steps in the environment
+// variable THROSE_SCENARIO (separated by spaces). They are described in docs/procedures/scenarios-on-wine.md.
 //   THROSE_SCENARIO_OUT    folder for driver.log (the steps) and trace.log (the values of the game)
 //   THROSE_SCENARIO_SPEED  how many times faster than real time the game runs
 //   THROSE_SCENARIO_DRAW   1 to draw the screen, which is much slower without a GPU
 //
 // It also writes to the memory of the game: the seed of the random numbers, so that every run is the same,
-// the unlocked stages of the practice mode, and the code that decides hits (steps "god" and "mortal").
+// the unlocked stages of the practice mode and Extra, and the code that decides hits (steps "god" and "mortal").
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,7 +30,7 @@ constexpr uintptr_t kScore = 0x4a56e4, kPower = 0x4a56e8, kCharacter = 0x4a5710,
 constexpr uintptr_t kGame = 0x4a8e88, kPauseMenu = 0x4a8eb0, kPlayer = 0x4a8eb4, kReplay = 0x4a8eb8,
                     kScoreFile = 0x4a8ebc, kTitleMenu = 0x4a8ecc, kBomb = 0x4a8d64;
 constexpr uint16_t kSeed = 0x1234;
-constexpr uint32_t kUseDirectInput = 0x400;  // In kFlags.
+constexpr uint32_t kUseDirectInput = 0x400, kUseDirectInputPad = 0x800;  // In kFlags.
 
 template <typename T = int32_t>
 T Get(uintptr_t at) {
@@ -116,21 +116,33 @@ enum TitleScreen {
 };
 
 // Through the ending and the screens after it, until the title takes input.
-void DriveToTitle() {
+void DriveToTitle(const Step& step) {
     const uintptr_t menu = Ptr(kTitleMenu);
     if (!menu) {
         Press('Z');
         return;
     }
-    if (Get(menu + 0x20) != 2)
+    const int screen = Get(menu + 0x1c), phase = Get(menu + 0x20);
+    if (screen == kSaveScreen && phase == 3) {  // The name of the replay.
+        Press('Z');
+        g_saved = true;
+    }
+    if (phase != 2)
         return;  // Still moving.
-    const int screen = Get(menu + 0x1c);
     if (screen == kTitle)
         Next();
     if (screen == kNameScreen)
         Press('Z');  // Fills the name, after which the cursor is at the end.
     if (screen == kSaveScreen)
-        Press('X');
+        Press(step.Is("save") && !g_saved ? 'Z' : 'X');
+}
+
+// Extra is open after a clear with any shot. The title looks at this only when it opens, and then makes a list of the
+// items that the cursor skips. On a PC the driver begins after that, so the list is emptied too. Nothing else is in it.
+void UnlockExtra(uintptr_t menu) {
+    for (int shot = 0; shot < 6; shot++)
+        *reinterpret_cast<volatile uint8_t*>(Ptr(kScoreFile) + 0x2ddf0 + shot) |= 0x10;
+    *reinterpret_cast<volatile int32_t*>(menu + 0xf8) = 0;
 }
 
 // From the title to the start of a stage. The screens keep their last cursor, so it is always read.
@@ -146,9 +158,13 @@ void DriveTitle(const Step& step) {
     if (phase != 2)
         return;  // Still moving.
     const bool practice = step.name == "practice";
+    if (screen == kTitle && step.name == "extra")
+        UnlockExtra(menu);
     if (screen == kTitle)
-        Choose(cursor, practice ? 2 : step.name == "replay" ? 3 : 0);
-    if (screen == kDifficultyScreen)
+        Choose(cursor, step.name == "extra" ? 1 : practice ? 2 : step.name == "replay" ? 3 : 0);
+    if (screen == kDifficultyScreen && step.name == "extra")
+        Press('Z');  // There is nothing to choose.
+    else if (screen == kDifficultyScreen)
         Choose(cursor, 1);
     if (screen == kCharacterScreen)
         Choose(cursor, g_shot / 3, VK_RIGHT);
@@ -186,7 +202,15 @@ void DriveMenu(const Step& step, int state, int cursor) {
         if (!state)
             Press(VK_ESCAPE);
         if (state == 3)
-            g_chosen = Choose(cursor, step.Is("title") ? 1 : step.Is("retry") ? 3 : 0);
+            g_chosen = Choose(cursor, step.Is("title") ? 1 : save ? 2 : step.Is("retry") ? 3 : 0) && !save;
+        if (state == 9)
+            Press(g_saved ? 'X' : 'Z');  // The list of replays, after which the game goes to the title.
+        if (state == 10) {               // The name.
+            Press('Z');
+            g_saved = true;
+        }
+        if (state == 4 && g_saved)
+            g_chosen = true;
         return;
     }
     // Messages and questions that come before the menu.
@@ -305,7 +329,7 @@ void Drive() {
     const uintptr_t menu = Ptr(kPauseMenu);
     const int state = menu ? Get(menu + 4) : 0;
     const bool playing = Ptr(kGame) && Ptr(kPlayer) && Get(kFrame) > 0;
-    if (step.name == "start" || step.name == "practice" || step.name == "replay") {
+    if (step.name == "start" || step.name == "extra" || step.name == "practice" || step.name == "replay") {
         if (playing)
             Next();
         else
@@ -318,7 +342,7 @@ void Drive() {
         if (playing)
             DriveBomb(step.Number(0));
     } else if (step.name == "title") {
-        DriveToTitle();
+        DriveToTitle(step);
     } else if (step.name == "ending") {
         if (Get(kNextMode) == 15)
             Next();
@@ -411,8 +435,11 @@ BOOL WINAPI OnGetKeyboardState(PBYTE keys) {
 // the focus nor the settings of the user. The clock is read for every frame, so this is called often enough.
 void KeepReadingKeyboard() {
     *reinterpret_cast<volatile int32_t*>(kActive) = 1;
-    *reinterpret_cast<volatile uint32_t*>(kFlags) = Get<uint32_t>(kFlags) & ~kUseDirectInput;
+    *reinterpret_cast<volatile uint32_t*>(kFlags) = Get<uint32_t>(kFlags) & ~(kUseDirectInput | kUseDirectInputPad);
 }
+
+// A person at the PC may use a gamepad, which the game reads even in the background.
+MMRESULT WINAPI OnJoyGetPosEx(UINT, LPJOYINFOEX) { return JOYERR_UNPLUGGED; }
 
 BOOL WINAPI OnQueryPerformanceCounter(LARGE_INTEGER* out) {
     KeepReadingKeyboard();
@@ -508,7 +535,8 @@ bool Start() {
     const auto counter = Find<decltype(g_queryPerformanceCounter)>("QueryPerformanceCounter");
     const auto time = Find<decltype(g_timeGetTime)>("timeGetTime");
     const auto keyboard = Find<decltype(g_getKeyboardState)>("GetKeyboardState");
-    if (!counter || !time || !keyboard)
+    const auto pad = Find<decltype(&joyGetPosEx)>("joyGetPosEx");
+    if (!counter || !time || !keyboard || !pad)
         return false;
     // The game may be running already, so everything that the new functions use has to be ready before they are.
     // Other tools may have replaced a function too. Theirs is called then.
@@ -522,6 +550,7 @@ bool Start() {
     Replace(counter, &OnQueryPerformanceCounter);
     Replace(time, &OnTimeGetTime);
     Replace(keyboard, &OnGetKeyboardState);
+    Replace(pad, &OnJoyGetPosEx);
     return true;
 }
 }  // namespace

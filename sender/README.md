@@ -18,6 +18,7 @@
 | 場所 | 内容 |
 | --- | --- |
 | `%LOCALAPPDATA%\throse\runs\<ランの ID>.log` | 記録 DLL が書いたログ。**送った後も、直さず、消さない** |
+| `<ランの ID>.rpy`、`<ランの ID>.partial.rpy` | 記録 DLL が自動保存したリプレイ([mod/README.md](../mod/README.md))。**まだ送らない**(Issue #81) |
 | `<ランの ID>.sent` | 送り終えた印。中身はサーバーが付けた公開用の ID |
 | `<ランの ID>.refused` | サーバーに断られ、送り直さない印。中身は `different_log` などの理由 |
 | `<ランの ID>.skipped` | サーバーに送らないと決めた印。中身はランの種類(今は `replay` だけ) |

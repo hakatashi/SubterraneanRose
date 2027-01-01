@@ -7,11 +7,13 @@
 #include <string.h>
 #include <windows.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "../src/recorder/ecl.h"
+#include "../src/recorder/replay.h"
 #include "../src/recorder/ring.h"
 #include "../src/recorder/rows.h"
 #include "../src/recorder/runs.h"
@@ -417,11 +419,142 @@ void TestRing() {
     Check(ok && !ring.Front(), "all items arrive in order on another thread");
 }
 
+// What the game does when it reads a replay.
+std::vector<uint8_t> Decrypt(const std::vector<uint8_t>& data, uint8_t key, uint8_t step, size_t block) {
+    std::vector<uint8_t> out = data;
+    size_t left = data.size(), at = 0;
+    if (left % block < block / 4)
+        left -= left % block;
+    if (left)
+        left -= data.size() & 1;
+    for (size_t end = 0; left; left -= block) {
+        block = std::min(block, left);
+        end += block;
+        for (size_t i = 1; i <= block; i += 2, key += step)
+            out[end - i] = data[at++] ^ key;
+        for (size_t i = 2; i <= block; i += 2, key += step)
+            out[end - i] = data[at++] ^ key;
+    }
+    return out;
+}
+
+std::vector<uint8_t> Decompress(const std::vector<uint8_t>& data) {
+    std::vector<uint8_t> out, window(0x2000);
+    size_t bit = 0, head = 1;
+    const auto take = [&](int bits) {
+        unsigned value = 0;
+        for (; bits && bit < data.size() * 8; bits--, bit++)
+            value = value << 1 | (data[bit / 8] >> (7 - bit % 8) & 1);
+        return value;
+    };
+    const auto put = [&](uint8_t byte) {
+        out.push_back(byte);
+        window[head] = byte;
+        head = (head + 1) % window.size();
+    };
+    while (bit < data.size() * 8) {
+        if (take(1)) {
+            put(static_cast<uint8_t>(take(8)));
+            continue;
+        }
+        const unsigned from = take(13);
+        if (!from)
+            break;
+        const unsigned length = take(4) + 3;
+        for (unsigned i = 0; i < length; i++)
+            put(window[(from + i) % window.size()]);
+    }
+    return out;
+}
+
+void TestReplayFormat() {
+    // The input hardly ever changes, as in a real replay. 0x2000 bytes later, the window starts again.
+    unsigned random = 1;
+    std::vector<uint8_t> data;
+    while (data.size() < 100000) {
+        random = random * 1103515245 + 12345;
+        data.insert(data.end(), 6 * (random >> 16 & 63), static_cast<uint8_t>(random >> 24));
+        data.push_back(static_cast<uint8_t>(random >> 20));
+    }
+    bool ok = true;
+    for (const size_t size :
+         {size_t{0}, size_t{1}, size_t{2}, size_t{3}, size_t{0x1fff}, size_t{0x2001}, data.size()}) {
+        ok &= Decompress(CompressReplay(data.data(), size)) ==
+              std::vector<uint8_t>(data.begin(), data.begin() + static_cast<ptrdiff_t>(size));
+    }
+    Check(ok, "a replay can be decompressed");
+    Check(CompressReplay(data.data(), data.size()).size() < data.size() / 4, "a replay becomes smaller");
+    ok = true;
+    for (size_t size = 0; size < 300; size++) {
+        const std::vector<uint8_t> plain(data.begin() + 500, data.begin() + 500 + size);
+        for (const size_t block : {0x40, 0x800}) {
+            std::vector<uint8_t> secret = plain;
+            EncryptReplay(secret, 0x3d, 0x7a, block, size);
+            ok &= Decrypt(secret, 0x3d, 0x7a, block) == plain;
+        }
+    }
+    Check(ok, "a replay can be decrypted");
+    std::vector<uint8_t> text = {1, 2, 3, 4};
+    AddReplayText(text, 1, "abcd");
+    Check(std::string(text.begin() + 4, text.end()) == std::string("USER\x14\0\0\0\1\0\0\0abcd\0\0\0\0", 20),
+          "a text of a replay");
+}
+
+void TestReplaySchedule() {
+    ReplaySchedule schedule;
+    Frame f = FirstFrame();
+    f.stage_frame = 0;
+    // How many frames pass until something is wanted.
+    const auto wait = [&](ReplayWanted wanted) {
+        for (int i = 1; i <= 2000; i++) {
+            Advance(f);
+            const ReplayWanted now = schedule.Add(f);
+            if (now != ReplayWanted::kNothing)
+                return now == wanted ? i : -1;
+        }
+        return 0;
+    };
+    Check(wait(ReplayWanted::kPartial) == 600, "the first partial replay");
+    Advance(f);
+    Check(schedule.Add(f) == ReplayWanted::kPartial, "asked again until it could be copied");
+    schedule.Done(ReplayWanted::kPartial);
+    bool quiet = true;
+    for (int i = 0; i < 2000; i++)
+        quiet &= schedule.Add(f) == ReplayWanted::kNothing;
+    Check(quiet && wait(ReplayWanted::kPartial) == 600, "nothing is copied while the game is paused");
+
+    f.screen = Screen::kGameOver;
+    Check(schedule.Add(f) == ReplayWanted::kFinished && schedule.Add(f) == ReplayWanted::kFinished, "game over");
+    schedule.Done(ReplayWanted::kFinished);
+    quiet = schedule.Add(f) == ReplayWanted::kNothing;
+    f.choice = Choice::kContinue;
+    quiet &= schedule.Add(f) == ReplayWanted::kNothing;
+    f.playing = false;
+    quiet &= schedule.Add(f) == ReplayWanted::kNothing;
+    Check(quiet, "the end is copied once");
+    f = FirstFrame();
+    f.stage_frame = 0;
+    Check(wait(ReplayWanted::kPartial) == 600, "the next run");
+    f.choice = Choice::kTitle;
+    Check(schedule.Add(f) == ReplayWanted::kFinished, "left from the pause menu");
+    schedule.Done(ReplayWanted::kFinished);
+    f = FirstFrame();
+    schedule.Add(f);
+    f.playing = false;
+    f.ending = true;
+    Check(schedule.Add(f) == ReplayWanted::kFinished, "the ending");
+    f = FirstFrame();
+    f.replay = true;
+    Check(wait(ReplayWanted::kPartial) == 0, "a playback is not saved");
+    f.screen = Screen::kGameOver;
+    Check(schedule.Add(f) == ReplayWanted::kNothing, "the end of a playback is not saved");
+}
+
 // The contents of the files in the folder, which are deleted.
-std::vector<std::string> TakeFiles(const std::wstring& folder) {
+std::vector<std::string> TakeFiles(const std::wstring& folder, const wchar_t* pattern = L"*.log") {
     std::vector<std::string> files;
     WIN32_FIND_DATAW found;
-    const HANDLE find = FindFirstFileW((folder + L"\\*.log").c_str(), &found);
+    const HANDLE find = FindFirstFileW((folder + L"\\" + pattern).c_str(), &found);
     if (find == INVALID_HANDLE_VALUE)
         return files;
     do {
@@ -448,6 +581,24 @@ std::string HeaderValue(const std::string& log, const char* key) {
 
 bool EndsWith(const std::string& s, const std::string& end) {
     return s.size() >= end.size() && s.substr(s.size() - end.size()) == end;
+}
+
+// `open` tells if the recorder still writes to it.
+std::string ReadLog(const std::wstring& path, bool& open) {
+    const HANDLE test = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    open = test == INVALID_HANDLE_VALUE;
+    if (!open)
+        CloseHandle(test);
+    const HANDLE file =
+        CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return {};
+    std::string text(1 << 16, '\0');
+    DWORD size = 0;
+    ReadFile(file, text.data(), text.size(), &size, nullptr);
+    CloseHandle(file);
+    text.resize(size);
+    return text;
 }
 
 // How the frames are divided into files.
@@ -565,6 +716,46 @@ void TestWriter() {
         other.Finish("exit");
         Check(TakeFiles(folder).size() == 1, "frames were lost, but the run went on");
     }
+    {
+        static ReplayCopy copy;
+        copy.finished = false;
+        copy.body[0] = 'a';
+        static std::wstring log;
+        static std::string seen;
+        static bool open;
+        game.make_replay_file = [](const ReplayCopy& c) {
+            seen = ReadLog(log, open);
+            return std::vector<uint8_t>{c.body[0]};
+        };
+        Writer writer(game, folder, "{}");
+        writer.Add(first, true, &copy);
+        copy.body[0] = 'b';
+        writer.Add(f, true, &copy);
+        using Files = std::vector<std::string>;
+        // Read without deleting them, because the writer is going to.
+        WIN32_FIND_DATAW found;
+        const HANDLE find = FindFirstFileW((folder + L"\\*.rpy").c_str(), &found);
+        const std::wstring name = find == INVALID_HANDLE_VALUE ? L"" : found.cFileName;
+        Check(name.size() == 36 + 12 && name.ends_with(L".partial.rpy") && !FindNextFileW(find, &found),
+              "a partial replay replaces the one before");
+        FindClose(find);
+        log = folder + L"\\" + name.substr(0, 36) + L".log";
+        copy.finished = true;
+        copy.body[0] = 'c';
+        writer.Add(title, true, &copy);
+        Check(open && EndsWith(ReadLog(log, open), "end\tunknown\n") && !open,
+              "the log is not finished before the complete replay");
+        Check(seen.find("\nlives\t1\n") != std::string::npos, "all rows are written before the replay is made");
+        writer.Add(title, true, &copy);
+        Check(TakeFiles(folder, L"*.partial.rpy").empty() && TakeFiles(folder, L"*.rpy") == Files{"c"},
+              "the complete replay replaces the partial one, also after the end of the run");
+        Frame replay = first;
+        replay.replay = true;
+        writer.Add(replay, true, &copy);
+        writer.Finish("exit");
+        TakeFiles(folder);
+        Check(TakeFiles(folder, L"*.rpy*").empty(), "no replay of a playback, and no temporary file");
+    }
     RemoveDirectoryW(folder.c_str());
 }
 
@@ -640,6 +831,8 @@ int wmain(int argc, wchar_t** argv) {
     TestStageClock();
     TestEcl();
     TestRing();
+    TestReplayFormat();
+    TestReplaySchedule();
     TestMissAndBomb();
     TestRuns();
     TestWriter();

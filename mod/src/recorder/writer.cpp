@@ -73,6 +73,22 @@ std::string Tools(const Game& game) {
     return s;
 }
 
+// The file gets its name only when it is complete.
+bool WriteWhole(const std::wstring& path, const std::vector<uint8_t>& data) {
+    const std::wstring temporary = path + L".tmp";
+    const HANDLE file =
+        CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return false;
+    DWORD written = 0;
+    bool ok = WriteFile(file, data.data(), data.size(), &written, nullptr) && written == data.size();
+    CloseHandle(file);
+    ok = ok && MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+    if (!ok)
+        DeleteFileW(temporary.c_str());
+    return ok;
+}
+
 std::string Json(const Value& v) { return v ? std::to_string(*v) : "null"; }
 }  // namespace
 
@@ -117,7 +133,7 @@ void Writer::Begin(const Frame& f) {
             ",\"score_unit\":" + std::to_string(game_.score_unit) + ",\"sample\":" + kSampleColumns + "}\n";
 }
 
-void Writer::Add(const Frame& f, bool may_begin) {
+void Writer::Add(const Frame& f, bool may_begin, const ReplayCopy* replay) {
     // Other runs may have come and gone in the lost frames, so nothing is known about the one before this.
     if (f.missed_end) {
         Finish("unknown");
@@ -127,6 +143,9 @@ void Writer::Add(const Frame& f, bool may_begin) {
         Finish("unknown");
     if (!active_ && f.playing && may_begin)
         Begin(f);
+    // Before the log may end, because whoever sees a finished log has to find the complete replay.
+    if (replay)
+        SaveReplay(*replay);
     if (file_)
         rows_->Add(f, text_);
     if (active_) {
@@ -168,6 +187,18 @@ void Writer::Finish(const char* reason) {
     continued_ = run_.continued();
     if (continued_)
         previous_ = id_;
+}
+
+void Writer::SaveReplay(const ReplayCopy& copy) {
+    if (id_.empty() || replay_)
+        return;
+    // This takes some time. If the game is closed meanwhile, the log has no end, and only loses the last few frames.
+    Flush(true);
+    const std::wstring path = folder_ + L"\\" + std::wstring(id_.begin(), id_.end());
+    const std::wstring partial = path + L".partial.rpy";
+    const std::vector<uint8_t> file = game_.make_replay_file(copy);
+    if (WriteWhole(copy.finished ? path + L".rpy" : partial, file) && copy.finished)
+        DeleteFileW(partial.c_str());
 }
 
 void Writer::ForgetContinue() {

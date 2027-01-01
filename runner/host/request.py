@@ -13,6 +13,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -26,6 +27,8 @@ ARTIFACTS = ("mod", "scenario", "sender")
 DEFAULT_ROOT = Path("~/.local/share/subrose-runner")
 MAX_UNPACKED = 1024 * 1024 * 1024
 POLL = 5  # Seconds.
+# For the playbacks, which run on this machine as in mod/scenarios/run.py. The limit is in seconds.
+PLAYBACK = argparse.Namespace(speed=32, draw=False, limit=1200)
 MOST_TESTS = 20  # As in src/job.rs.
 PICTURES = (".bmp", ".png")  # thcrap changes the pictures of the game to PNG.
 # What the check must say about a recorder that is not a DLL. Anything else is a problem.
@@ -82,6 +85,11 @@ def put(root, run, names):
         with zipfile.ZipFile(new / "scenario.zip") as archive:
             tests = json.loads(archive.read("tests.json"))
         names = choose(tests, names)
+        # Better now than after a long test.
+        if any(tests[n].get("playback") for n in names):
+            scenarios.load_config()
+            if not shutil.which("docker"):
+                raise SystemExit("The replays of these tests are played back with Docker, which was not found")
         (new / "job.json").write_text(json.dumps({"id": job, "run": run, "tests": names}))
         new.rename(queue / job)
     except BaseException:
@@ -121,7 +129,7 @@ def check(out, test, outcome, left):
             problems.append(f"{path.name} was recorded through {route}")
     if not [p for p in (out / "snapshot").glob("*") if p.suffix in PICTURES]:
         problems.append("the game saved no picture")
-    return problems
+    return problems or scenarios.check_replays(out)
 
 
 def judge(out, test, outcome, left):
@@ -133,8 +141,31 @@ def judge(out, test, outcome, left):
     return unnoticed + [p for p in problems if p not in BROKEN]
 
 
-def report(out, result, tests, names):
-    """Print the results, and return whether all are good."""
+def unpack_build(job, build):
+    """Lay out the artifacts of a request as mod/scenarios/run.py wants them."""
+    for name, folder in (("mod", build), ("scenario", build / "scenario")):
+        with zipfile.ZipFile(job / f"{name}.zip") as archive:
+            archive.extractall(folder)
+
+
+def play_back(out, test, build):
+    """Play the replays of a test to the end with Wine on this machine. Return the problems and the notes."""
+    problems, notes = [], []
+    for number, steps in enumerate(test.get("playback", [])):
+        log = scenarios.records(out)[1 + number]
+        end = "gameover" if scenarios.describe(log.read_bytes())[0].split()[1] == "gameover" else "unknown"
+        session = (steps, [f"replay {end} -"])
+        turn = out / f"playback-{number}"
+        found, more = scenarios.play_back(
+            scenarios.load_config(), build, out, turn, number, session, PLAYBACK, threading.Semaphore(1)
+        )
+        problems += found
+        notes += more
+    return problems, notes
+
+
+def report(out, result, tests, names, build=None):
+    """Print the results, and return whether all are good. The replays are played back if there is a build."""
     if "refused" in result:
         print(f"not run\t{result['refused']}")
         return False
@@ -145,11 +176,19 @@ def report(out, result, tests, names):
         problems = (
             judge(out / name, tests[name], ran[name]["outcome"], ran[name]["left"]) if name in ran else ["not run"]
         )
+        notes = []
+        if build and not problems:
+            try:
+                problems, notes = play_back(out / name, tests[name], build)
+            except (OSError, ValueError) as e:  # The other tests have results too.
+                problems = [f"playing back: {e}"]
         good &= not problems
         print(f"{'FAILED' if problems else 'ok'}\t{name}")
         # This happens without the MOD too. Much more often than usual, it may still be the fault of the MOD.
         if froze := ran.get(name, {}).get("froze"):
             print(f"\tnote: the game froze {froze} time(s) while loading, and was started again up to 2 times")
+        for note in notes:
+            print(f"\tnote: playing back: {note}")
         for problem in problems:
             print(f"\t{problem}")
     return good
@@ -160,27 +199,29 @@ def main():
     parser.add_argument("tests", nargs="*", metavar="test", help="a name in tests.json of that commit")
     parser.add_argument("--commit", default="HEAD")
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="the folder that is given to serve.py")
-    parser.add_argument("--wait", type=int, default=3600, help="seconds until the request is taken back")
+    parser.add_argument("--wait", type=int, default=4 * 3600, help="seconds until the request is taken back")
     args = parser.parse_args()
-    root = args.root.expanduser()
+    root = args.root.expanduser().resolve()
     commit = subprocess.run(
         ["git", "rev-parse", "--verify", f"{args.commit}^{{commit}}"], stdout=subprocess.PIPE, text=True, check=True
     ).stdout.strip()
 
     job, tests, names = put(root, find_run(commit), args.tests)
     print(f"request\t{job}\nwaiting for the approval on the PC", flush=True)
+    out = root / "results" / job
     results, until = root / "results" / f"{job}.zip", time.time() + args.wait
     try:
+        # For the playbacks, because the request is deleted below. A test cannot have this name.
+        unpack_build(root / "queue" / job, out / "build")
         while not results.exists():
             if time.time() > until:
                 raise SystemExit("No results in time. The request was taken back")
             time.sleep(POLL)
     finally:
         shutil.rmtree(root / "queue" / job, ignore_errors=True)
-    out = root / "results" / job
     result = unpack(results, out)
     print(f"results\t{out}")
-    return 0 if report(out, result, tests, names) else 1
+    return 0 if report(out, result, tests, names, out / "build") else 1
 
 
 if __name__ == "__main__":

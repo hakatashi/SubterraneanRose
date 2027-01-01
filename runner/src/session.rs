@@ -17,7 +17,6 @@ const START_LIMIT: Duration = Duration::from_secs(90);
 /// From the window to the title. A person would not add thprac while the game is still loading either.
 const SETTLE: Duration = Duration::from_secs(10);
 const THPRAC_LIMIT: Duration = Duration::from_secs(30);
-const PLAY_LIMIT: Duration = Duration::from_secs(600);
 /// From the injection of the driver to its first step, which normally takes one frame.
 const FREEZE_LIMIT: Duration = Duration::from_secs(30);
 /// How many times a test is started again after such a freeze.
@@ -379,7 +378,7 @@ impl Session<'_> {
             Some(&log),
         )?;
         let since = Instant::now();
-        self.wait(PLAY_LIMIT, || {
+        self.wait(Duration::from_secs(self.test.minutes * 60), || {
             if launcher.ended(Duration::ZERO).is_some() {
                 return Some(Outcome::Ended);
             }
@@ -410,6 +409,10 @@ pub fn collect(
     }
     for (from, to, extension) in [
         ("local/throse/runs", "throse/runs", ".log"),
+        // Saved by the recorder, and by the game. The name of the player is not in them, because the scores of the PC
+        // are not copied.
+        ("local/throse/runs", "throse/runs", ".rpy"),
+        ("game/replay", "replay", ".rpy"),
         ("local/throse/starts", "throse/starts", ""),
         ("local/throse", "throse", ".lock"),
         ("game/snapshot", "snapshot", ".bmp"),
@@ -504,6 +507,9 @@ mod tests {
             "out/secret.txt",
             "local/throse/starts/1",
             "game/scoreth11.dat",
+            "game/replay/th11_01.rpy",
+            "game/replay/other.txt",
+            "local/throse/runs/a.partial.rpy",
         ] {
             let path = folder.join(name);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -516,7 +522,13 @@ mod tests {
         names.sort_unstable();
         assert_eq!(
             names,
-            ["t/run.log", "t/throse/starts/", "t/throse/starts/1"]
+            [
+                "t/replay/th11_01.rpy",
+                "t/run.log",
+                "t/throse/runs/a.partial.rpy",
+                "t/throse/starts/",
+                "t/throse/starts/1",
+            ]
         );
         fs::remove_dir_all(folder).unwrap();
     }

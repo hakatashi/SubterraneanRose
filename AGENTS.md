@@ -24,6 +24,9 @@
 - **別の文脈でのレビューは、指示を待たずに、自分の判断でサブエージェントを起動して行う**(開発者の許可済み)。高では、承認を求める前に必ず行う。中と低では、要るかどうかを自分で決める。
   手順は [.agents/skills/independent-review/SKILL.md](.agents/skills/independent-review/SKILL.md) を読む(§21.2)
 - **エージェントは `main` に直接 push しない。** 必ず PR を作り、CI の必須の設定を回避してマージしない(`gh pr merge --admin` など)。直接 push してよいのは開発者だけ(§21.2)
+- **Wine では分からないこと(実 GPU、本物の thcrap・thprac、等速の長いプレイ、起動と終了)に影響する変更では、承認を求める前に、Windows PC のランナーでテストする。**
+  ローダー、記録 DLL、送信プログラムの起動、自動操作、ランナーを変えたら、[docs/procedures/windows-runner.md](docs/procedures/windows-runner.md) の「いつ使うか」で、要るかどうかと流すテストを決める。
+  PC での承認が要るので、頼む前に、テスト名と時間を開発者に伝える
 - コードを変えたら、push の前に `pnpm format` を実行する(全言語の整形と linter)。残った指摘は直す。指摘を無効にするときは、理由をコメントに書く
 - PR には、確かめたことと**確かめていないこと**(引き継ぎ先の Issue の番号を添える)、戻し方を書く。merge commit でマージする
 - Issue に着手するときは、**本文とコメントの両方を読み**(`gh issue view N` に `--comments` を付けると、端末以外ではコメントしか出ないので、2回呼ぶ)、前提が今の設計書とコードに合うかを確かめる。`outline` の付いた Issue には着手しない

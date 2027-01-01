@@ -15,7 +15,9 @@ constexpr Game kGames[] = {
      L"vpatch_th11.dll",
      0x456deb,
      0xc3,
-     ReadTh11},
+     ReadTh11,
+     CopyTh11Replay,
+     MakeTh11ReplayFile},
 };
 
 bool HashFile(const wchar_t* path, uint8_t (&out)[32]) {

@@ -26,7 +26,7 @@ mod app {
     use subrose_runner::build::{ARTIFACTS, Build};
     use subrose_runner::job::{BUILD, Job, TESTS, find_tests};
     use subrose_runner::session::{self, Outcome, Sources, clean};
-    use subrose_runner::windows::{self, StopKey};
+    use subrose_runner::windows::{self, Awake, StopKey};
     use zip::ZipWriter;
     use zip::write::SimpleFileOptions;
 
@@ -161,6 +161,7 @@ mod app {
             return Err("a game was running".to_owned());
         }
         let stop = StopKey::new()?;
+        let _awake = Awake::new();
 
         let files = work.join(BUILD);
         fs::create_dir_all(&files).map_err(|e| e.to_string())?;
