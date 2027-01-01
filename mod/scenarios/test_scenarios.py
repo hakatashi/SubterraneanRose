@@ -200,12 +200,17 @@ class ReplayTest(unittest.TestCase):
             with self.subTest(other):
                 self.assertTrue(rpy.differences(ours, replay_file(**other)))
 
-    def test_time_of_a_spell(self):
-        # It is another one when the same is played again, but both files of one play have the same.
+    def test_same_play(self):
+        # The clock gives other times of the spells each time, but both files of one play have the same.
         one, other = replay_file(spell_time=1), replay_file(spell_time=2)
-        self.assertEqual(rpy.play(one), rpy.play(other))
-        self.assertNotEqual(rpy.play(one), rpy.play(replay_file(stage=2)))
+        self.assertTrue(rpy.same_play(one, other))
         self.assertTrue(rpy.differences(one, other))
+        frame = b"\1\0\0\0\0\0"
+        self.assertTrue(rpy.same_play(replay_file(frame * 53), one))
+        changed = frame * 49 + b"\2\0\0\0\0\0"
+        for other in ({"stage": 2}, {"inputs": changed}, {"inputs": frame * 300}):
+            with self.subTest(other):
+                self.assertFalse(rpy.same_play(one, replay_file(**other)))
 
     def test_every_run_has_one_replay(self):
         def check(files, game=None):
