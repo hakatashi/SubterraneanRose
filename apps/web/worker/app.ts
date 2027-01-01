@@ -17,12 +17,19 @@ import {
   findRun,
   listRuns,
   MAX_UPLOAD_BYTES,
+  type Received,
+  type ReceivedReplay,
+  readReplay,
   readRun,
+  receiveReplay,
   receiveRun,
+  REPLAY_STATES,
   secondsUntilNextDay,
+  type Upload,
 } from "./runs.ts";
 
 type AppEnv = { Bindings: Env; Variables: { userId: string } };
+type UploadEnv = { Bindings: Env; Variables: { userId: string; upload: Upload } };
 
 const app = new Hono<AppEnv>();
 
@@ -190,15 +197,21 @@ const requireDevice = createMiddleware<AppEnv>(async (c, next) => {
 const CLIENT_RUN_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 // Distributed MODs depend on these codes. Their meaning for the sender is in section 17.2 of design.md.
-const REFUSALS = { bad_digest: 400, different_log: 409, daily_limit: 429 } as const;
-app.put("/v1/runs/:clientRunId", requireDevice, async (c) => {
-  const userId = c.get("userId");
+const REFUSALS = {
+  bad_digest: 400,
+  run_not_found: 404,
+  different_log: 409,
+  different_replay: 409,
+  daily_limit: 429,
+} as const;
+
+/** Checks everything about an uploaded file that does not need the database. */
+const acceptFile = createMiddleware<UploadEnv>(async (c, next) => {
   // Only approximate, unlike the daily limit.
-  if (!(await c.env.RUN_LIMITER.limit({ key: userId })).success) {
+  if (!(await c.env.RUN_LIMITER.limit({ key: c.get("userId") })).success) {
     return c.json({ error: "rate_limited" }, 429, { "retry-after": "60" });
   }
-  const clientRunId = c.req.param("clientRunId");
-  if (!CLIENT_RUN_ID.test(clientRunId)) {
+  if (!CLIENT_RUN_ID.test(c.req.param("clientRunId") ?? "")) {
     return c.json({ error: "bad_run_id" }, 400);
   }
   const sha256 = c.req.header("x-content-sha256");
@@ -212,11 +225,10 @@ app.put("/v1/runs/:clientRunId", requireDevice, async (c) => {
   if (bytes > MAX_UPLOAD_BYTES) {
     return c.json({ error: "too_large" }, 413);
   }
-  const result = await receiveRun(
-    c.env,
-    { userId, clientRunId },
-    { body: c.req.raw.body, bytes, sha256 },
-  );
+  c.set("upload", { body: c.req.raw.body, bytes, sha256 });
+  await next();
+});
+const answerUpload = (c: Context<UploadEnv>, result: Received | ReceivedReplay) => {
   if ("id" in result) {
     return c.json(result, 202);
   }
@@ -224,6 +236,18 @@ app.put("/v1/runs/:clientRunId", requireDevice, async (c) => {
     c.header("retry-after", String(secondsUntilNextDay()));
   }
   return c.json(result, REFUSALS[result.error]);
+};
+app.put("/v1/runs/:clientRunId", requireDevice, acceptFile, async (c) => {
+  const run = { userId: c.get("userId"), clientRunId: c.req.param("clientRunId") };
+  return answerUpload(c, await receiveRun(c.env, run, c.get("upload")));
+});
+app.put("/v1/runs/:clientRunId/replay", requireDevice, acceptFile, async (c) => {
+  const run = { userId: c.get("userId"), clientRunId: c.req.param("clientRunId") };
+  const state = REPLAY_STATES.find((s) => s === c.req.header("x-replay-state"));
+  if (!state) {
+    return c.json({ error: "bad_replay_state" }, 400);
+  }
+  return answerUpload(c, await receiveReplay(c.env, run, state, c.get("upload")));
 });
 // Shows what the pipeline made of a log (docs/procedures/pipeline-on-staging.md).
 app.get("/api/diagnostics/runs/:id", requireUser, async (c) => {
@@ -237,6 +261,19 @@ app.get("/api/runs", requireUser, async (c) =>
 app.get("/api/runs/:id", requireUser, async (c) => {
   const run = await readRun(c.env, c.get("userId"), c.req.param("id"));
   return run ? c.json(run) : c.notFound();
+});
+app.get("/api/runs/:id/replay", requireUser, async (c) => {
+  const replay = await readReplay(c.env, c.get("userId"), c.req.param("id"));
+  if (!replay) {
+    return c.notFound();
+  }
+  return c.body(replay.body, 200, {
+    "content-type": "application/octet-stream",
+    "content-length": String(replay.bytes),
+    "content-disposition": `attachment; filename="${replay.name}"`,
+    "cache-control": "private, no-store",
+    "x-content-type-options": "nosniff",
+  });
 });
 
 app.get("/api/categories", requireUser, async (c) =>

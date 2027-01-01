@@ -1,7 +1,8 @@
-//! The files on this PC. The recorder writes the logs, and everything else belongs to the sender. See README.md.
+//! The files on this PC. The recorder writes the logs and the replays, and everything else belongs to the sender. See README.md.
 
+use crate::api::ReplayState;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -54,24 +55,61 @@ impl Store {
 
     /// The runs without a mark, the oldest first, because their IDs begin with the time.
     pub fn unsent(&self) -> io::Result<Vec<String>> {
-        let mut logs = Vec::new();
-        let mut marked = HashSet::new();
+        let mut runs = self.files()?;
+        runs.retain(|_, files| {
+            files.contains("log")
+                && !["sent", "refused", "skipped"]
+                    .iter()
+                    .any(|mark| files.contains(*mark))
+        });
+        Ok(runs.into_keys().collect())
+    }
+
+    /// The replays without a mark whose log is on the server, in the same order. A partial one only counts if there is
+    /// no complete one. But a complete one counts even if the partial one was sent before, so that it is up to the
+    /// server whether it wants both.
+    pub fn unsent_replays(&self, partial: bool) -> io::Result<Vec<(String, ReplayState)>> {
+        let replay = |files: &HashSet<String>| {
+            let state = if files.contains("rpy") {
+                ReplayState::Complete
+            } else if partial && files.contains("partial.rpy") {
+                ReplayState::Partial
+            } else {
+                return None;
+            };
+            let marked = ["sent", "refused"]
+                .iter()
+                .any(|mark| files.contains(&format!("{}.{mark}", extension(state))));
+            (files.contains("sent") && !marked).then_some(state)
+        };
+        Ok(self
+            .files()?
+            .into_iter()
+            .filter_map(|(run, files)| replay(&files).map(|state| (run, state)))
+            .collect())
+    }
+
+    /// The extensions of the files of each run
+    fn files(&self) -> io::Result<BTreeMap<String, HashSet<String>>> {
+        let mut runs: BTreeMap<String, HashSet<String>> = BTreeMap::new();
         for entry in fs::read_dir(self.local.join("runs"))? {
             let name = entry?.file_name();
             let Some((id, extension)) = name.to_str().and_then(|n| n.split_once('.')) else {
                 continue;
             };
-            match extension {
-                "log" if is_run_id(id) => logs.push(id.to_owned()),
-                "sent" | "refused" | "skipped" => {
-                    marked.insert(id.to_owned());
-                }
-                _ => {}
+            if is_run_id(id) {
+                runs.entry(id.to_owned())
+                    .or_default()
+                    .insert(extension.to_owned());
             }
         }
-        logs.retain(|id| !marked.contains(id));
-        logs.sort_unstable();
-        Ok(logs)
+        Ok(runs)
+    }
+
+    /// None if it cannot be read now.
+    pub fn read_replay(&self, run: &str, state: ReplayState) -> Option<Vec<u8>> {
+        let replay = fs::read(self.run(run, extension(state))).ok()?;
+        (!replay.is_empty()).then_some(replay)
     }
 
     /// None while a game is still writing the log, or if it is empty because the game ended at once.
@@ -97,6 +135,18 @@ impl Store {
     /// The existence of the file is what counts. The text is only for people.
     pub fn mark(&self, run: &str, mark: Mark, text: &str) -> io::Result<()> {
         fs::write(self.run(run, mark.extension()), format!("{text}\n"))
+    }
+
+    /// Apart from that of the log, so that the replay of a run that was sent before is still sent.
+    pub fn mark_replay(
+        &self,
+        run: &str,
+        state: ReplayState,
+        mark: Mark,
+        text: &str,
+    ) -> io::Result<()> {
+        let extension = format!("{}.{}", extension(state), mark.extension());
+        fs::write(self.run(run, &extension), format!("{text}\n"))
     }
 
     fn run(&self, run: &str, extension: &str) -> PathBuf {
@@ -133,6 +183,14 @@ impl Store {
 
     fn token_path(&self) -> PathBuf {
         self.roaming.join("token.json")
+    }
+}
+
+/// Of the file that the recorder writes
+fn extension(state: ReplayState) -> &'static str {
+    match state {
+        ReplayState::Complete => "rpy",
+        ReplayState::Partial => "partial.rpy",
     }
 }
 

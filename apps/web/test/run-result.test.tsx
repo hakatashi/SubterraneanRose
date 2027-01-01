@@ -11,7 +11,13 @@ const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.m
 const wasm = new WebAssembly.Module(
   read("target/wasm32-unknown-unknown/release/subrose_analysis.wasm"),
 );
-const base = { id: "x", status: "done", error: null, createdAt: "2027-01-01T00:00:00Z" } as const;
+const base = {
+  id: "x",
+  status: "done",
+  error: null,
+  createdAt: "2027-01-01T00:00:00Z",
+  replay: null,
+} as const;
 
 function analyzed(log: string): RunResult {
   const result = analyze(wasm, Buffer.from(log));
@@ -133,4 +139,14 @@ test("the numbers of a real play are shown for every stage", () => {
   expect(html).not.toContain("th11-");
   expect(rows(html)).toHaveProperty(["ボス 屍霊「食人怨霊」"]); // Hard
   expect(rows(html)).toHaveProperty(["ボス 想起「のびーるアーム」"]); // Marisa C
+});
+
+test("the replay can be downloaded, and a partial one is marked", () => {
+  const html = (replay: RunResult["replay"]) =>
+    detail({ ...sample("gameover-continue.log"), replay });
+  expect(html(null)).not.toContain("リプレイ");
+  expect(html("complete")).toContain('href="/api/runs/x/replay"');
+  expect(html("complete")).not.toContain("途中経過");
+  expect(html("unknown")).not.toContain("途中経過");
+  expect(html("partial")).toContain("途中経過");
 });

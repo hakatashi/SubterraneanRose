@@ -242,6 +242,20 @@ for (const [name, { status, ...summary }] of Object.entries(expected)) {
   );
 }
 
+// Any bytes are fine, because the server does not look into a replay.
+const sendReplay = async (clientRunId: string, body: string, digestOf = body) =>
+  answer(
+    await fetch(`${modOrigin}/v1/runs/${clientRunId}/replay`, {
+      method: "PUT",
+      body,
+      headers: {
+        authorization,
+        "x-content-sha256": createHash("sha256").update(digestOf).digest("hex"),
+        "x-replay-state": "partial",
+      },
+    }),
+  );
+
 // The first log has to survive, whatever arrives for the same run afterwards.
 const clientRunId = crypto.randomUUID();
 const [first, second] = ["gameover-continue.log", "continued.log"].map((name) =>
@@ -262,6 +276,25 @@ const kept = (await (
   await fetch(`${origin}/api/diagnostics/runs/${id}`, { headers })
 ).json()) as Record<string, any>;
 report(kept.status === "done" && kept.summary.end === "gameover", "the first log stays");
+
+const early = await sendReplay(crypto.randomUUID(), "replay");
+report(early === "404 run_not_found", `a replay without a log: ${early}`);
+const cut = await sendReplay(clientRunId, "rep", "replay");
+report(cut === "400 bad_digest", `a damaged replay: ${cut}`);
+for (const name of ["a replay", "the same replay again"]) {
+  const got = await sendReplay(clientRunId, "replay");
+  report(got === `202 ${id}`, `${name}: ${got}`);
+}
+const other = await sendReplay(clientRunId, "other");
+report(other === "409 different_replay", `a different replay for the same run: ${other}`);
+const replayUrl = `${origin}/api/runs/${id}/replay`;
+const downloaded = await fetch(replayUrl, { headers });
+report(
+  (await downloaded.text()) === "replay",
+  `the first replay stays: ${downloaded.headers.get("content-disposition")}`,
+);
+const anonymous = await fetch(replayUrl);
+report(anonymous.status === 401, `the replay without a session: ${anonymous.status}`);
 
 const text = largeLog();
 const large = gzipSync(text);

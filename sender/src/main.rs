@@ -88,13 +88,22 @@ fn interactive(api: &Api, store: &Store) -> bool {
     loop {
         println!("{}", t!("send.sending"));
         let report = sender.finish();
-        println!("{}", t!("send.sent", count = report.sent));
-        if report.refused > 0 {
-            println!("{}", t!("send.refused", count = report.refused));
+        println!("{}", t!("send.sent", count = report.logs.sent));
+        if report.logs.refused > 0 {
+            println!("{}", t!("send.refused", count = report.logs.refused));
+        }
+        if report.replays.sent > 0 {
+            println!("{}", t!("send.replays_sent", count = report.replays.sent));
+        }
+        if report.replays.refused > 0 {
+            println!(
+                "{}",
+                t!("send.replays_refused", count = report.replays.refused)
+            );
         }
         match report.next {
             Next::Done => return true,
-            Next::Wait(_) => println!("{}", t!("send.limit")),
+            Next::Wait(_) | Next::WaitWithReplays(_) => println!("{}", t!("send.limit")),
             Next::Failed(reason) => println!("{}", t!("send.failed", reason = reason)),
             Next::NotAllowed => println!("{}", t!("send.not_allowed")),
             Next::Revoked | Next::Unpaired => {

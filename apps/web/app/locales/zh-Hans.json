@@ -64,6 +64,8 @@
   "sectionKind.boss": "关底 Boss",
   "run.pending": "等待统计",
   "run.pendingHelp": "统计完成后，结果会显示在这里。请稍后重新加载页面。",
+  "run.downloadReplay": "下载录像",
+  "run.partialReplay": "（游玩途中保存的录像，最后约10秒可能缺失）",
   "run.done": "已统计",
   "run.failed": "无法统计",
   "runError.invalid_log": "无法读取记录文件。",

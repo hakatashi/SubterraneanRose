@@ -108,6 +108,8 @@ beforeEach(() => {
         }
         const response = new Response(data.slice());
         return {
+          ...metadata.get(key),
+          size: data.length,
           body: response.body,
           json: () => response.json(),
           arrayBuffer: () => response.arrayBuffer(),
@@ -131,10 +133,11 @@ const send = (
     user = "allowed",
     id = ID,
     headers = {},
-  }: { user?: string; id?: string; headers?: Record<string, string> } = {},
+    file = "",
+  }: { user?: string; id?: string; headers?: Record<string, string>; file?: string } = {},
 ) =>
   app.request(
-    `https://mod.test/v1/runs/${id}`,
+    `https://mod.test/v1/runs/${id}${file}`,
     {
       method: "PUT",
       body: body as BodyInit,
@@ -147,6 +150,11 @@ const send = (
     },
     env,
   );
+const sendReplay = (
+  body: Uint8Array,
+  state = "complete",
+  { headers, ...options }: Parameters<typeof send>[1] = {},
+) => send(body, { ...options, file: "/replay", headers: { "x-replay-state": state, ...headers } });
 /** The ID that the server gave to the run of a user. */
 const idOf = (user: string) =>
   db.prepare(`select "id" from "run" where "userId" = ?`).get(user)?.id as string;
@@ -323,6 +331,107 @@ test("the same client ID of another person is a different run", async () => {
   expect(await read("second")).toMatchObject({ summary: { end: "title" } });
   expect(await read("second", idOf("allowed"))).toBe(404);
   expect(await read("second", ID)).toBe(404);
+});
+
+const REPLAY = Buffer.from("t11r complete");
+const REPLAY_PATH = `runs/allowed/${ID}/replay.rpy`;
+const download = (user = "allowed", id = idOf("allowed")) =>
+  app.request(`${ORIGIN}/api/runs/${id}/replay`, { headers: { cookie: user } }, env);
+
+test("a replay is stored once, and only its owner can get it", async () => {
+  const log = sample("gameover-continue.log");
+  const run = await (await send(log)).json();
+  expect(await page(`/api/runs/${idOf("allowed")}`)).toMatchObject({ replay: null });
+  expect((await download()).status).toBe(404);
+  for (let i = 0; i < 2; i++) {
+    const res = await sendReplay(REPLAY);
+    expect([res.status, await res.json()]).toEqual([202, run]);
+  }
+  expect(counted()).toBe(log.length + REPLAY.length);
+  // Nothing but the log is analyzed.
+  expect(queue).toHaveLength(1);
+
+  // The game is not known yet.
+  const id = idOf("allowed");
+  expect((await download()).headers.get("content-disposition")).toBe(
+    `attachment; filename="${id}.rpy"`,
+  );
+  await work();
+  const res = await download();
+  expect(Buffer.from(await res.arrayBuffer())).toEqual(REPLAY);
+  expect(res.headers.get("content-disposition")).toBe(
+    `attachment; filename="th11_ud${id.slice(0, 4)}.rpy"`,
+  );
+  expect(res.headers.get("cache-control")).toBe("private, no-store");
+  expect(await page(`/api/runs/${id}`)).toMatchObject({ replay: "complete", status: "done" });
+
+  expect((await download("second")).status).toBe(404);
+  expect((await download("")).status).toBe(401);
+  // The token of a PC can only send.
+  const withToken = await app.request(
+    `${ORIGIN}/api/runs/${id}/replay`,
+    { headers: { authorization: "Bearer allowed" } },
+    env,
+  );
+  expect(withToken.status).toBe(401);
+});
+
+test("a name of a game that the PC made up does not get into the header", async () => {
+  await send(sample("gameover-continue.log"));
+  await sendReplay(REPLAY);
+  db.prepare(`update "run" set "summary" = ?`).run(
+    JSON.stringify({ game: 'th11"; filename="y.exe' }),
+  );
+  expect((await download()).headers.get("content-disposition")).toBe(
+    `attachment; filename="${idOf("allowed")}.rpy"`,
+  );
+});
+
+test("a different replay for the same run is refused, and the first one stays", async () => {
+  await send(sample("gameover-continue.log"));
+  expect((await sendReplay(Buffer.from("partial"), "partial")).status).toBe(202);
+  const res = await sendReplay(REPLAY);
+  expect([res.status, await res.json()]).toEqual([409, { error: "different_replay" }]);
+  expect(Buffer.from(objects.get(REPLAY_PATH)!)).toEqual(Buffer.from("partial"));
+  expect(await page(`/api/runs/${idOf("allowed")}`)).toMatchObject({ replay: "partial" });
+});
+
+test("a replay needs a registered run of the same person", async () => {
+  const missing = async (user?: string) => {
+    const res = await sendReplay(REPLAY, "complete", user ? { user } : {});
+    return [res.status, await res.json()];
+  };
+  expect(await missing()).toEqual([404, { error: "run_not_found" }]);
+  await send(sample("continued.log"));
+  expect(await missing("second")).toEqual([404, { error: "run_not_found" }]);
+  expect([...objects.keys()]).toEqual([PATH]);
+  expect((await sendReplay(REPLAY)).status).toBe(202);
+});
+
+test("a replay that is refused changes nothing about the run", async () => {
+  const log = sample("gameover-continue.log");
+  await send(log);
+  const error = async (res: Response) => [res.status, ((await res.json()) as any).error];
+  expect(await error(await sendReplay(REPLAY, "other"))).toEqual([400, "bad_replay_state"]);
+  const cut = { headers: { "x-content-sha256": sha256(REPLAY) } };
+  expect(await error(await sendReplay(REPLAY.subarray(0, 4), "complete", cut))).toEqual([
+    400,
+    "bad_digest",
+  ]);
+  const large = { headers: { "content-length": String(MAX_UPLOAD_BYTES + 1) } };
+  expect(await error(await sendReplay(REPLAY, "complete", large))).toEqual([413, "too_large"]);
+  db.prepare(`update "upload" set "bytes" = ?`).run(MAX_DAILY_BYTES);
+  const limited = await sendReplay(REPLAY);
+  expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+  expect(await error(limited)).toEqual([429, "daily_limit"]);
+
+  expect([objects.size, counted()]).toEqual([1, MAX_DAILY_BYTES]);
+  await work();
+  expect(await page(`/api/runs/${idOf("allowed")}`)).toMatchObject({
+    status: "done",
+    replay: null,
+  });
+  expect(notices).toHaveLength(1);
 });
 
 test.each([

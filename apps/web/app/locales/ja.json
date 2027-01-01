@@ -64,6 +64,8 @@
   "sectionKind.boss": "ボス",
   "run.pending": "集計待ち",
   "run.pendingHelp": "集計が終わると、ここに結果が出ます。しばらくしてから、ページを読み込み直してください。",
+  "run.downloadReplay": "リプレイをダウンロード",
+  "run.partialReplay": "(プレイ中に保存した途中経過です。最後の約10秒が欠けていることがあります)",
   "run.done": "集計済み",
   "run.failed": "集計できませんでした",
   "runError.invalid_log": "記録のファイルを読み取れませんでした。",

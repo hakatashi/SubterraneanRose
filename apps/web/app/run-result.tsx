@@ -114,6 +114,14 @@ export function RunDetail({ run }: { run: RunResult }) {
       <p>
         {t("run.status")}: {t(`run.${run.status}`)}
       </p>
+      {run.replay && (
+        <p>
+          <a href={`/api/runs/${encodeURIComponent(run.id)}/replay`} download>
+            {t("run.downloadReplay")}
+          </a>
+          {run.replay === "partial" && ` ${t("run.partialReplay")}`}
+        </p>
+      )}
       {run.status === "pending" && <p>{t("run.pendingHelp")}</p>}
       {run.status === "failed" && <p>{t(`runError.${error}`)}</p>}
       {run.status === "done" && run.summary && (
