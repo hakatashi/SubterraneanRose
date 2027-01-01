@@ -20,6 +20,8 @@ KEEP = {
     "spell",
     "lives",
     "life_pieces",
+    "player",
+    "bombing",
     "sample",
     "miss",
     "bomb",

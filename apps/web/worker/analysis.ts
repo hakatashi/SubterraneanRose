@@ -1,5 +1,5 @@
 /** Must be the same as VERSION in packages/analysis. test/analysis.test.ts compares them. */
-export const ANALYSIS_VERSION = 3;
+export const ANALYSIS_VERSION = 4;
 
 /** What packages/analysis returns. The structs there explain the values. test/analysis.test.ts compares them. */
 export type Analysis = { version: number } & (
@@ -12,7 +12,21 @@ export interface Counts {
   bombs: number;
   /** If there are unknown misses, the real number can be higher than the known one. */
   lost_bombs: { known: number; unknown_misses: number };
+  /** Without the misses. null if it is not known how the game shows them. */
+  hits: { deathbombs: number; shielded: number; unknown: number } | null;
 }
+
+export interface Moment {
+  tick: number;
+  stage: number;
+  frame: number;
+  section: string | null;
+}
+
+/** Until the end of the run, whatever that was. If it is unknown, something is missing in the log. */
+export type Streak =
+  | { state: "kept" | "unknown" }
+  | { state: "broken"; at: Moment; maybe_earlier: boolean };
 
 /** The life pieces that the player could have got without fewer misses. */
 export interface LostPieces {
@@ -33,6 +47,11 @@ export interface Summary extends Counts {
   extends: number;
   /** Where the run ended. */
   reached: { stage: number; section: string | null } | null;
+  /** Without a bomb, and without a bomb or a hit. null if this is not judged, as for practice. */
+  nb: Streak | null;
+  nmnb: Streak | null;
+  /** Changes of the lives or the power that nothing explains. Only for the developers. null if not checked. */
+  inconsistencies: number | null;
   frames: [number, number] | null;
   previous: string | null;
   game: string | null;
@@ -49,6 +68,14 @@ export interface Detail {
   stages: Stage[];
   misses: Miss[];
   bombs: Bomb[];
+  /** Those that were not misses. */
+  hits: (Moment & { outcome: "deathbomb" | "shielded" | "unknown" })[];
+  inconsistencies: {
+    tick: number;
+    stage: number;
+    frame: number;
+    kind: "lives_lost" | "lives_gained" | "power_lost" | "power_kept" | "power_range";
+  }[];
 }
 
 export interface Stage extends Counts {
@@ -100,6 +127,8 @@ export interface Bomb {
   section: string | null;
   /** Before the bomb. */
   power: number | null;
+  /** null if it is not known. */
+  deathbomb: boolean | null;
 }
 
 export interface Miss {
@@ -115,14 +144,20 @@ export interface Miss {
 type Older<T, Added extends keyof T> = Omit<T, Added> & Partial<Pick<T, Added>>;
 type OlderSection = Older<
   Section,
-  "length" | "spell" | "life_piece" | "power_start" | "power_gained"
+  "length" | "spell" | "life_piece" | "power_start" | "power_gained" | "hits"
 >;
-/** As it may be stored: what version 3 added is missing until a run is analyzed again. Do not show it as 0 or as none. */
+/**
+ * As it may be stored: what versions 3 and 4 added is missing until a run is analyzed again. Do not show it as 0 or as
+ * none.
+ */
 export type StoredStage = Omit<
-  Older<Stage, "life_pieces" | "lives_at_end" | "lives" | "power" | "gaps">,
-  "sections"
-> & { sections: OlderSection[] | null };
-export type StoredDetail = Omit<Older<Detail, "bombs">, "stages"> & { stages: StoredStage[] };
+  Older<Stage, "life_pieces" | "lives_at_end" | "lives" | "power" | "gaps" | "hits">,
+  "sections" | "unassigned"
+> & { sections: OlderSection[] | null; unassigned: Older<Counts, "hits"> };
+export type StoredDetail = Omit<
+  Older<Detail, "bombs" | "hits" | "inconsistencies">,
+  "stages" | "bombs"
+> & { stages: StoredStage[]; bombs?: Older<Bomb, "deathbomb">[] };
 
 interface Exports {
   memory: WebAssembly.Memory;

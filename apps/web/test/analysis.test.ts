@@ -8,8 +8,14 @@ const wasm = new WebAssembly.Module(
 );
 
 /** The compiler checks this against the types, and the test checks it against the real result. */
-const counts = { misses: 2, bombs: 1, lost_bombs: { known: 2, unknown_misses: 0 } };
-const none = { misses: 0, bombs: 0, lost_bombs: { known: 0, unknown_misses: 0 } };
+const hits = { deathbombs: 0, shielded: 0, unknown: 0 };
+const counts = {
+  misses: 2,
+  bombs: 1,
+  lost_bombs: { known: 2, unknown_misses: 0 },
+  hits: { ...hits, deathbombs: 1 },
+};
+const none = { misses: 0, bombs: 0, lost_bombs: { known: 0, unknown_misses: 0 }, hits };
 const section = "th11-1-chapter-1";
 const fight = "th11-1-midboss-1";
 const place = {
@@ -21,6 +27,8 @@ const place = {
   power_start: null,
   power_gained: null,
 };
+const hit = { tick: 2760, stage: 1, frame: 2161, section: fight };
+const bomb = { tick: 2764, stage: 1, frame: 2165, section: fight };
 const expected: Analysis = {
   version: ANALYSIS_VERSION,
   status: "ok",
@@ -34,6 +42,9 @@ const expected: Analysis = {
     life_pieces: { timeout: 0, uncollected: 0, unknown: 0 },
     extends: 0,
     reached: { stage: 1, section },
+    nb: { state: "broken", at: bomb, maybe_earlier: false },
+    nmnb: { state: "broken", at: hit, maybe_earlier: false },
+    inconsistencies: 0,
     frames: [600, 5100],
     previous: null,
     game: "th11",
@@ -104,7 +115,9 @@ const expected: Analysis = {
       { tick: 2906, stage: 1, frame: 2307, section: fight, power: 40, lives: 0, lost_bombs: 2 },
       { tick: 5000, stage: 1, frame: 4401, section, power: 0, lives: -1, lost_bombs: 0 },
     ],
-    bombs: [{ tick: 2764, stage: 1, frame: 2165, section: fight, power: 60 }],
+    bombs: [{ ...bomb, power: 60, deathbomb: true }],
+    hits: [{ ...hit, outcome: "deathbomb" }],
+    inconsistencies: [],
   },
 };
 

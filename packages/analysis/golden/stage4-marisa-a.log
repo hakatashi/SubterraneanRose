@@ -11,6 +11,8 @@ ecl	6	245192bb
 ecl	7	3108e635
 main	0	63352	-59.000
 spell	0	0
+player	1
+bombing	0
 lives	9
 life_pieces	0
 sample	96

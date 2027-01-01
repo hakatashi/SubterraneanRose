@@ -1,12 +1,15 @@
 //! Collects what happens in one stage, and assigns it to the sections.
 
+use crate::hits::{self, Outcome, Start};
 use crate::life_pieces::{self, LifePiece};
 use crate::log;
 use crate::sections::{self, Kind, Place, StageTable, Tracker};
-use crate::{Bomb, Counts, Miss};
+use crate::{Bomb, Counts, Hit, Miss, Moment};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+/// The character and the equipment of Marisa C, whose bomb protects from hits.
+const SHIELD: (Option<i64>, Option<i64>) = (Some(1), Some(2));
 const PIECES_OF_A_LIFE: i64 = 5;
 /// The recorder does not find the script of the stage in the first 30 frames or so. Later, it should be there.
 const LONGEST_WAIT: i64 = 60;
@@ -49,6 +52,14 @@ pub struct LostPieces {
     pub unknown: u32,
 }
 
+/// What ended a run without bombs, or without hits.
+#[derive(Clone, Debug)]
+pub struct Break {
+    pub at: Moment,
+    /// Something before this is missing in the stage.
+    pub maybe_earlier: bool,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Spell {
     pub number: i64,
@@ -84,6 +95,8 @@ pub struct Section {
 /// From the header of the log.
 #[derive(Clone, Copy)]
 pub struct Settings {
+    /// Whether it is known how the game shows that the player is hit.
+    pub knows_hits: bool,
     /// What a bomb costs. `None` if it is not known how the power changes in this game.
     pub bomb_power: Option<i64>,
     pub difficulty: Option<i64>,
@@ -132,6 +145,11 @@ pub struct StageLog<'a> {
     gaps: Vec<Span>,
     end_missing: bool,
     extends: u32,
+    pub hits: hits::Tracker,
+    first_hit: Option<Break>,
+    pub first_bomb: Option<Break>,
+    /// There may have been hits or bombs that are not in the log.
+    pub unseen: bool,
 
     // The current frame.
     frame: i64,
@@ -153,9 +171,15 @@ impl<'a> StageLog<'a> {
             table,
             ticks: [tick, tick],
             complete: true,
-            counts: Counts::default(),
-            unassigned: Counts::default(),
-            sections: vec![Progress::default(); table.map_or(0, |t| t.sections.len())],
+            counts: Counts::new(settings.knows_hits),
+            unassigned: Counts::new(settings.knows_hits),
+            sections: vec![
+                Progress {
+                    counts: Counts::new(settings.knows_hits),
+                    ..Progress::default()
+                };
+                table.map_or(0, |t| t.sections.len())
+            ],
             place: Place::default(),
             settings,
             record: life_pieces::Record::default(),
@@ -173,6 +197,10 @@ impl<'a> StageLog<'a> {
             gaps: Vec::new(),
             end_missing: false,
             extends: 0,
+            hits: hits::Tracker::new((settings.character, settings.shot) == SHIELD),
+            first_hit: None,
+            first_bomb: None,
+            unseen: false,
             frame: 0,
             last_frame: 0,
             first_frame: true,
@@ -239,6 +267,10 @@ impl<'a> StageLog<'a> {
             frame: self.frame,
             section: None,
             power: before,
+            deathbomb: bomb
+                .player_before
+                .filter(|_| !self.after_gap && self.settings.knows_hits)
+                .map(|p| p == hits::HIT),
         });
     }
 
@@ -302,16 +334,20 @@ impl<'a> StageLog<'a> {
     pub fn damage(&mut self) {
         self.lose_end();
         self.tracker.damage();
+        self.unseen = true;
         self.record.lose(self.frame);
+        self.hits.damage();
         self.forget_values();
     }
 
     pub fn gap(&mut self) {
         self.lose_end();
         self.after_gap = true;
+        self.unseen = true;
         self.tracker.gap();
         self.record.hole(self.last_frame, self.frame);
         self.gaps.push([self.last_frame, self.frame]);
+        self.hits.forget();
         self.forget_values();
     }
 
@@ -330,6 +366,80 @@ impl<'a> StageLog<'a> {
         self.lose_end();
         self.record.hole(self.frame, i64::MAX);
         self.end_missing = true;
+        self.unseen = true;
+    }
+
+    pub fn first_hit_or_bomb(&self) -> Option<Break> {
+        let both = self.first_hit.iter().chain(&self.first_bomb);
+        both.min_by_key(|b| b.at.tick).cloned()
+    }
+
+    fn moment(&self, at: Start) -> Moment {
+        Moment {
+            tick: at.tick,
+            stage: self.stage,
+            frame: at.frame,
+            section: at
+                .section
+                .and_then(|s| Some(self.table?.sections[s].id.clone())),
+        }
+    }
+
+    fn end_hit(&mut self, start: Start, outcome: Outcome, hits: &mut Vec<Hit>) {
+        let counts = match start.section {
+            Some(s) => &mut self.sections[s].counts,
+            None => &mut self.unassigned,
+        };
+        for c in [counts, &mut self.counts] {
+            if let Some(hits) = &mut c.hits {
+                hits.add(outcome);
+            }
+        }
+        hits.push(Hit {
+            at: self.moment(start),
+            outcome,
+        });
+    }
+
+    /// The stage ended, so nothing tells what became of a hit just before that.
+    pub fn finish_hit(&mut self, hits: &mut Vec<Hit>) {
+        if let Some(start) = self.hits.finish() {
+            self.end_hit(start, Outcome::Unknown, hits);
+        }
+    }
+
+    /// Call this before the events of the frame are moved to the results.
+    fn find_hits(&mut self, section: Option<usize>, hits: &mut Vec<Hit>) {
+        if !self.settings.knows_hits {
+            return;
+        }
+        let now = Start {
+            tick: self.ticks[1],
+            frame: self.frame,
+            section,
+        };
+        let found = self.hits.finish_frame(
+            now,
+            hits::Events {
+                miss: !self.misses.is_empty(),
+                deathbomb: self.bombs.iter().any(|b| b.deathbomb == Some(true)),
+                after_gap: self.after_gap,
+            },
+        );
+        if let Some((start, outcome)) = found.ended {
+            self.end_hit(start, outcome, hits);
+        }
+        let first = Break {
+            at: self.moment(now),
+            maybe_earlier: self.unseen,
+        };
+        if found.new && self.first_hit.is_none() {
+            self.first_hit = Some(first.clone());
+        }
+        if !self.bombs.is_empty() && self.first_bomb.is_none() {
+            self.first_bomb = Some(first);
+        }
+        self.unseen |= !self.hits.knows_values();
     }
 
     pub fn extends(&self) -> u32 {
@@ -356,6 +466,7 @@ impl<'a> StageLog<'a> {
             ..Place::default()
         };
         self.record.rewind(self.table);
+        self.hits.forget();
         self.forget_values();
         self.spells.clear();
         self.lives_changes.clear();
@@ -364,7 +475,12 @@ impl<'a> StageLog<'a> {
     }
 
     /// Call this after all rows of a frame, because their order does not matter.
-    pub fn finish_frame(&mut self, misses: &mut Vec<Miss>, bombs: &mut Vec<Bomb>) {
+    pub fn finish_frame(
+        &mut self,
+        misses: &mut Vec<Miss>,
+        bombs: &mut Vec<Bomb>,
+        hits: &mut Vec<Hit>,
+    ) {
         let mut place = self
             .table
             .map_or_else(Place::default, |t| self.tracker.update(t));
@@ -428,6 +544,7 @@ impl<'a> StageLog<'a> {
 
         // What the first frame after a gap reports may have happened during the gap, in another section.
         let event_section = place.section.filter(|_| !self.after_gap);
+        self.find_hits(event_section, hits);
         let counts = match event_section {
             Some(s) => &mut self.sections[s].counts,
             None => &mut self.unassigned,

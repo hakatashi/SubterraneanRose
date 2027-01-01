@@ -3,13 +3,17 @@
 //! The same log must always give the same result, so this uses no I/O, no clock and no unordered collections.
 
 mod category;
+mod consistency;
 mod ffi;
+mod hits;
 mod life_pieces;
 mod log;
 mod lost_bombs;
 mod sections;
 mod stage;
 
+use consistency::{Checker, Inconsistency};
+use hits::HitCounts;
 use log::{Error, Header, Power, Row};
 use sections::Table;
 use serde::Serialize;
@@ -18,7 +22,7 @@ use stage::{LostPieces, Settings, Stage, StageLog};
 /// Version of the definitions. **Raise it with every change of the results**, including those of the section table,
 /// because the details of each version are stored in a place of their own, and support for a newer log format, because
 /// only results of older versions are analyzed again. `ANALYSIS_VERSION` in `apps/web` must be the same.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 #[derive(Debug, Serialize)]
 pub struct Analysis {
@@ -60,6 +64,12 @@ pub struct Summary {
     /// How often the player got a life. Like the counts, without what happened in the gaps.
     pub extends: u32,
     pub reached: Option<Reached>,
+    /// Whether the run went without a bomb. `None` if this is not judged for the game or the kind of run.
+    pub nb: Option<Streak>,
+    /// The same, without any hit either.
+    pub nmnb: Option<Streak>,
+    /// The number of those in the details. `None` if the game is not checked.
+    pub inconsistencies: Option<u32>,
     /// The first and the last frame.
     pub frames: Option<[i64; 2]>,
     pub previous: Option<String>,
@@ -75,6 +85,32 @@ pub struct Summary {
     pub started: Option<String>,
 }
 
+/// This is about the play until the end of the run, whatever that was.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Streak {
+    Kept,
+    Broken {
+        /// What broke it first, as far as the log tells.
+        at: Moment,
+        /// Something before this is missing in the log.
+        maybe_earlier: bool,
+    },
+    /// Something is missing in the log, and the rest does not break it.
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Moment {
+    /// Counts the screen updates since the start of the game.
+    pub tick: i64,
+    pub stage: i64,
+    /// Within the stage.
+    pub frame: i64,
+    /// `None` if it is not known.
+    pub section: Option<String>,
+}
+
 /// Where the run ended, as far as the log tells.
 #[derive(Debug, Serialize)]
 pub struct Reached {
@@ -88,6 +124,8 @@ pub struct Counts {
     pub misses: u32,
     pub bombs: u32,
     pub lost_bombs: LostBombs,
+    /// `None` if it is not known how the game shows them.
+    pub hits: Option<HitCounts>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -99,6 +137,13 @@ pub struct LostBombs {
 }
 
 impl Counts {
+    fn new(knows_hits: bool) -> Self {
+        Self {
+            hits: knows_hits.then(HitCounts::default),
+            ..Self::default()
+        }
+    }
+
     fn miss(&mut self, lost_bombs: Option<u32>) {
         self.misses += 1;
         match lost_bombs {
@@ -119,6 +164,16 @@ pub struct Detail {
     pub stages: Vec<Stage>,
     pub misses: Vec<Miss>,
     pub bombs: Vec<Bomb>,
+    /// Those that were not misses.
+    pub hits: Vec<Hit>,
+    pub inconsistencies: Vec<Inconsistency>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Hit {
+    #[serde(flatten)]
+    pub at: Moment,
+    pub outcome: hits::Outcome,
 }
 
 #[derive(Debug, Serialize)]
@@ -132,6 +187,8 @@ pub struct Bomb {
     pub section: Option<String>,
     /// Before the bomb.
     pub power: Option<i64>,
+    /// Whether the player was already hit. `None` if it is not known.
+    pub deathbomb: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,14 +227,42 @@ fn lost_bombs(header: &Header, miss: &log::Miss) -> Option<u32> {
     }
 }
 
+/// Whether the run went without the events for which `first` looks.
+fn streak(stages: &[StageLog], first: impl Fn(&StageLog) -> Option<stage::Break>) -> Streak {
+    let mut missing = false;
+    for s in stages {
+        if let Some(b) = first(s) {
+            return Streak::Broken {
+                at: b.at,
+                maybe_earlier: missing || b.maybe_earlier,
+            };
+        }
+        missing |= s.unseen;
+    }
+    if missing || stages.is_empty() {
+        Streak::Unknown
+    } else {
+        Streak::Kept
+    }
+}
+
+/// Whether the run began with a new game. Nobody claims an achievement for practice or after a continue.
+fn is_judged(header: &Header, stages: &[StageLog]) -> bool {
+    match header.kind.as_deref() {
+        Some("full") => true,
+        // Those of a continued run begin later. Extra is stage 7.
+        Some("replay") => stages.first().is_some_and(|s| matches!(s.stage, 1 | 7)),
+        _ => false,
+    }
+}
+
 fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
     let (header, mut rows) = log::read(data)?;
     let table = header.game.as_deref().and_then(Table::of);
+    let th11 = header.game.as_deref() == Some("th11");
     let settings = Settings {
-        bomb_power: header
-            .power
-            .filter(|_| header.game.as_deref() == Some("th11"))
-            .map(|p| p.unit),
+        knows_hits: th11,
+        bomb_power: header.power.filter(|_| th11).map(|p| p.unit),
         difficulty: header.difficulty,
         character: header.character,
         shot: header.shot,
@@ -186,17 +271,29 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
     let mut stages: Vec<StageLog> = Vec::new();
     let mut misses: Vec<Miss> = Vec::new();
     let mut bombs: Vec<Bomb> = Vec::new();
+    let mut hits: Vec<Hit> = Vec::new();
+    let mut checker = header.power.filter(|_| th11).map(Checker::new);
     while let Some(row) = rows.next() {
         if rows.skipped > summary.skipped {
             summary.skipped = rows.skipped;
             if let Some(s) = stages.last_mut() {
                 s.damage();
             }
+            if let Some(c) = &mut checker {
+                c.forget();
+            }
         }
         if let Row::Frame { tick, stage, frame } = row {
             summary.frames = Some([summary.frames.map_or(tick, |f| f[0]), tick]);
             if let Some(s) = stages.last_mut() {
-                s.finish_frame(&mut misses, &mut bombs);
+                s.finish_frame(&mut misses, &mut bombs, &mut hits);
+                if s.stage != stage {
+                    s.finish_hit(&mut hits);
+                }
+            }
+            if let Some(c) = &mut checker {
+                c.finish_frame();
+                c.begin_frame(tick, stage, frame);
             }
             if stages.last().is_none_or(|s| s.stage != stage) {
                 let table = table.as_ref().and_then(|t| t.stage(stage));
@@ -223,6 +320,17 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
             _ => {}
         }
         let Some(s) = stages.last_mut() else { continue };
+        if let Some(c) = &mut checker {
+            match &row {
+                Row::Gap | Row::Rewind => c.forget(),
+                Row::Lives(lives) => c.lives(*lives),
+                Row::LifePieces(pieces) => c.life_pieces(*pieces),
+                Row::Sample { power } => c.sample(*power),
+                Row::Miss(miss) => c.miss(miss, s.after_gap()),
+                Row::Bomb(bomb) => c.bomb(bomb, s.after_gap()),
+                _ => {}
+            }
+        }
         match row {
             Row::Gap => s.gap(),
             Row::Rewind => s.rewind(),
@@ -235,6 +343,8 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
             Row::BossTimeout(timed_out) => s.timeout(timed_out),
             Row::Timer(rest) => s.timer(rest),
             Row::Spell(spell) => s.spell(spell),
+            Row::Player(state) => s.hits.set_player(state),
+            Row::Bombing(state) => s.hits.set_bombing(state),
             Row::Sample { power } => s.sample(power),
             Row::Miss(miss) => {
                 // After a gap, the power may be that of long before the miss.
@@ -250,7 +360,8 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
         if summary.end.is_none() && rows.skipped > summary.skipped {
             s.damage();
         }
-        s.finish_frame(&mut misses, &mut bombs);
+        s.finish_frame(&mut misses, &mut bombs, &mut hits);
+        s.finish_hit(&mut hits);
         // Without an end, the game may have gone on for any time. The recorder also writes "unknown" if it missed
         // the end, but for a replay this is the usual end.
         let replay = header.kind.as_deref() == Some("replay");
@@ -260,6 +371,24 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
         } {
             s.lose_last_frames();
         }
+    }
+    if let Some(c) = &mut checker {
+        c.finish_frame();
+    }
+    let inconsistencies = checker.map(|c| c.found);
+    summary.inconsistencies = inconsistencies
+        .as_ref()
+        .map(|i| i.len().try_into().unwrap_or(u32::MAX));
+    if th11 {
+        let mut counts = HitCounts::default();
+        for hit in &hits {
+            counts.add(hit.outcome);
+        }
+        summary.counts.hits = Some(counts);
+    }
+    if th11 && is_judged(&header, &stages) {
+        summary.nb = Some(streak(&stages, |s| s.first_bomb.clone()));
+        summary.nmnb = Some(streak(&stages, |s| s.first_hit_or_bomb()));
     }
     summary.skipped = rows.skipped;
     summary.reached = stages.last().map(|s| Reached {
@@ -284,6 +413,8 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
         stages,
         misses,
         bombs,
+        hits,
+        inconsistencies: inconsistencies.unwrap_or_default(),
     };
     summary.category = category::of(&header);
     summary.game = header.game;
@@ -366,6 +497,7 @@ mod tests {
             &json!({
                 "id": "th11-1-chapter-1", "passed": true, "incomplete": false, "misses": 1, "bombs": 0,
                 "lost_bombs": { "known": 2, "unknown_misses": 0 }, "visits": [[1, 19]], "hidden": [], "length": 19,
+                "hits": { "deathbombs": 0, "shielded": 0, "unknown": 0 },
                 "spell": null, "life_piece": null, "power_start": null, "power_gained": null,
             })
         );
@@ -514,6 +646,9 @@ mod tests {
             (&Value::Null, &json!(1))
         );
         assert_eq!(got["summary"]["lost_bombs"]["unknown_misses"], 1);
+        for key in ["hits", "nb", "nmnb", "inconsistencies"] {
+            assert_eq!(got["summary"][key], Value::Null);
+        }
     }
 
     #[test]
@@ -549,6 +684,173 @@ mod tests {
         ] {
             assert_eq!(category(from, to), Value::Null, "{to}");
         }
+    }
+
+    /// A log of Marisa C or Reimu A with these rows after the first frame, in which nothing happens.
+    fn with_state(character: &str, kind: &str, rows: &str) -> Value {
+        let (character, shot) = if character == "marisa-c" {
+            (1, 2)
+        } else {
+            (0, 0)
+        };
+        let text = log(&format!("{STAGE_1}player\t1\nbombing\t0\n{rows}"));
+        let text = String::from_utf8(text).unwrap();
+        let text = text
+            .replacen("\"full\"", &format!("\"{kind}\""), 1)
+            .replacen("\"character\":0", &format!("\"character\":{character}"), 1)
+            .replacen("\"shot\":0", &format!("\"shot\":{shot}"), 1);
+        result(text.as_bytes())
+    }
+
+    #[test]
+    fn tells_what_became_of_a_hit() {
+        const BOMB: &str = "f\t8\t1\t8\nbombing\t1\nbomb\tplayer=1\n";
+        let hit = "f\t9\t1\t9\nplayer\t4\n";
+        let next = "f\t10\t1\t10\n";
+        for (name, character, rows, want) in [
+            (
+                "a miss",
+                "marisa-c",
+                format!("{hit}f\t17\t1\t17\nplayer\t2\nmiss\tplayer=4>2\n"),
+                json!([]),
+            ),
+            (
+                "a deathbomb",
+                "reimu-a",
+                format!("{hit}{next}player\t1\nbombing\t1\nbomb\tplayer=4>1\n"),
+                json!([[9, "deathbomb"]]),
+            ),
+            (
+                "a shield",
+                "marisa-c",
+                format!("{BOMB}{hit}{next}player\t1\n"),
+                json!([[9, "shielded"]]),
+            ),
+            // This was no deathbomb, because the bomb came first.
+            (
+                "a hit in the frame of the bomb",
+                "marisa-c",
+                format!("f\t9\t1\t9\nplayer\t4\nbombing\t1\nbomb\tplayer=1>4\n{next}player\t1\n"),
+                json!([[9, "shielded"]]),
+            ),
+            (
+                "a hit in the frame of a deathbomb",
+                "marisa-c",
+                format!("{hit}{next}bombing\t1\nbomb\tplayer=4\nf\t11\t1\t11\nplayer\t1\n"),
+                json!([[9, "deathbomb"], [10, "shielded"]]),
+            ),
+            (
+                "a bomb without a shield",
+                "reimu-a",
+                format!("{BOMB}{hit}{next}player\t1\n"),
+                json!([[9, "unknown"]]),
+            ),
+            (
+                "no bomb",
+                "marisa-c",
+                format!("{hit}{next}player\t1\n"),
+                json!([[9, "unknown"]]),
+            ),
+            (
+                "the end of the run",
+                "marisa-c",
+                hit.to_owned(),
+                json!([[9, "unknown"]]),
+            ),
+            (
+                "the end of the stage",
+                "marisa-c",
+                format!("{hit}f\t10\t2\t1\nplayer\t1\nbombing\t0\n"),
+                json!([[9, "unknown"]]),
+            ),
+            (
+                "a gap",
+                "marisa-c",
+                format!("{BOMB}{hit}f\t12\t1\t12\ngap\t9\nplayer\t1\nbombing\t1\n"),
+                json!([[9, "unknown"]]),
+            ),
+            (
+                "an unreadable row",
+                "marisa-c",
+                format!("{BOMB}{hit}keys\n{next}player\t1\n"),
+                json!([[9, "unknown"]]),
+            ),
+        ] {
+            let got = with_state(character, "full", &format!("{rows}end\ttitle\n"));
+            let found: Vec<_> = got["detail"]["hits"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| json!([h["frame"], h["outcome"]]))
+                .collect();
+            assert_eq!(json!(found), want, "{name}");
+            // Every hit breaks it, whatever became of it.
+            assert_eq!(got["summary"]["nmnb"]["state"], "broken", "{name}");
+            let bombs = &got["detail"]["bombs"];
+            let nb = if bombs == &json!([]) {
+                "kept"
+            } else {
+                "broken"
+            };
+            if got["summary"]["gaps"] == 0 && got["summary"]["skipped"] == 0 {
+                assert_eq!(got["summary"]["nb"]["state"], nb, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn judges_only_what_the_log_shows() {
+        let kept = json!({ "state": "kept" });
+        let unknown = json!({ "state": "unknown" });
+        for (name, kind, rows, want) in [
+            ("a full run", "full", "end\tclear\n", &kept),
+            ("a replay", "replay", "end\tunknown\n", &kept),
+            ("a continued run", "continued", "end\tclear\n", &Value::Null),
+            ("practice", "practice", "end\tclear\n", &Value::Null),
+            ("no end", "full", "", &unknown),
+            (
+                "a gap",
+                "full",
+                "f\t9\t1\t9\ngap\t2\nplayer\t1\nbombing\t0\nend\tclear\n",
+                &unknown,
+            ),
+            ("an unreadable row", "full", "keys\nend\tclear\n", &unknown),
+            (
+                "an unreadable state",
+                "full",
+                "player\t-\nend\tclear\n",
+                &unknown,
+            ),
+        ] {
+            let got = with_state("reimu-a", kind, rows);
+            assert_eq!(got["summary"]["nb"], *want, "{name}");
+            assert_eq!(got["summary"]["nmnb"], *want, "{name}");
+        }
+        // The replay of a continued run.
+        let text = "f\t1\t2\t1\nplayer\t1\nbombing\t0\nend\tunknown\n";
+        let text = String::from_utf8(log(text)).unwrap();
+        let got = result(text.replacen("\"full\"", "\"replay\"", 1).as_bytes());
+        assert_eq!(got["summary"]["nb"], Value::Null);
+        // A bomb after a gap: there may have been another one before.
+        let rows =
+            "f\t9\t1\t9\ngap\t2\nplayer\t1\nbombing\t0\nf\t10\t1\t10\nbomb\tplayer=1\nend\tclear\n";
+        let got = with_state("reimu-a", "full", rows);
+        for key in ["nb", "nmnb"] {
+            let got = &got["summary"][key];
+            assert_eq!(got["at"]["frame"], 10);
+            assert_eq!(got["maybe_earlier"], true);
+        }
+    }
+
+    #[test]
+    fn reports_what_nothing_explains() {
+        let rows = "lives\t2\nlife_pieces\t0\nf\t9\t1\t9\nlives\t1\nend\ttitle\n";
+        let got = result(&log(&format!("{STAGE_1}{rows}")));
+        assert_eq!(got["summary"]["inconsistencies"], 1);
+        assert_eq!(
+            got["detail"]["inconsistencies"],
+            json!([{ "tick": 9, "stage": 1, "frame": 9, "kind": "lives_lost" }])
+        );
     }
 
     #[test]
@@ -671,6 +973,11 @@ mod tests {
             .map(|s| (s["id"].as_str().unwrap().to_owned(), s["bombs"].clone()))
             .collect();
         let misses = got["detail"]["misses"].as_array().unwrap().iter();
+        let mut hits = std::collections::BTreeMap::<_, Vec<_>>::new();
+        for hit in got["detail"]["hits"].as_array().unwrap() {
+            let all = hits.entry(hit["outcome"].as_str().unwrap()).or_default();
+            all.push(json!([hit["frame"], hit["section"]]));
+        }
         let sections = || {
             stages
                 .iter()
@@ -688,6 +995,7 @@ mod tests {
         };
         json!({
             "summary": got["summary"],
+            "hits": hits,
             "life_pieces": pieces,
             "spells": { "captured": spells(true), "failed": spells(false) },
             "power": sections()
@@ -721,7 +1029,7 @@ mod tests {
             }
             for stage in got["detail"]["stages"].as_array().unwrap() {
                 assert_eq!(stage["complete"], true, "{name}");
-                assert_eq!(stage["unassigned"], json!(Counts::default()), "{name}");
+                assert_eq!(stage["unassigned"], json!(Counts::new(true)), "{name}");
             }
         }
     }
@@ -844,7 +1152,7 @@ mod tests {
                 "ecl" | "boss" | "boss_timeout" => {
                     state.insert(format!("{} {}", c[0], c[1]), line);
                 }
-                "main" | "lives" | "life_pieces" | "spell" | "sample" => {
+                "main" | "lives" | "life_pieces" | "player" | "bombing" | "spell" | "sample" => {
                     state.insert(c[0].to_owned(), line);
                 }
                 "f" if !lost => last = c[3],
@@ -884,6 +1192,9 @@ mod tests {
                         .skip(from)
                         .take_while(|l| !l.starts_with("f\t"))
                         .count();
+                if from >= lines {
+                    break;
+                }
                 for length in [2, 60, 700] {
                     let damaged = cut(log, from, (from + length).min(lines));
                     let got = result(damaged.as_bytes());
@@ -950,6 +1261,39 @@ mod tests {
                 }
             }
         }
+        let real_misses = truth["detail"]["misses"].as_array().unwrap();
+        for hit in got["detail"]["hits"].as_array().unwrap() {
+            if hit["section"] != Value::Null && hit["outcome"] != "unknown" {
+                let all = truth["detail"]["hits"].as_array().unwrap();
+                assert!(all.contains(hit), "{context}: {hit}");
+            } else if hit["section"] != Value::Null {
+                // There was a hit, and if it was a miss, that followed soon.
+                let mut all = truth["detail"]["hits"].as_array().unwrap().iter();
+                let miss = |m: &Value| {
+                    (0..=20)
+                        .contains(&(m["tick"].as_i64().unwrap() - hit["tick"].as_i64().unwrap()))
+                };
+                assert!(
+                    all.any(|h| h["tick"] == hit["tick"]) || real_misses.iter().any(miss),
+                    "{context}: {hit}"
+                );
+            }
+        }
+        for key in ["nb", "nmnb"] {
+            let (got, real) = (&got["summary"][key], &truth["summary"][key]);
+            if got["state"] == "kept" || got["maybe_earlier"] == false {
+                assert_eq!(got, real, "{context}: {key}");
+            } else if got["state"] == "broken" {
+                assert_eq!(real["state"], "broken", "{context}: {key}");
+                // Without the row of a frame, its events seem to belong to the one before.
+                assert!(
+                    got["at"]["section"].is_null()
+                        || real["at"]["tick"].as_i64() <= got["at"]["tick"].as_i64(),
+                    "{context}: {key}"
+                );
+            }
+        }
+        assert_eq!(got["detail"]["inconsistencies"], json!([]), "{context}");
         for (i, stage) in got["detail"]["stages"]
             .as_array()
             .unwrap()
@@ -980,6 +1324,7 @@ mod tests {
                 if s["incomplete"] == false && s["passed"] == true && stage["complete"] == true {
                     assert_eq!(s["misses"], real["misses"], "{context}: {}", s["id"]);
                     assert_eq!(s["bombs"], real["bombs"], "{context}: {}", s["id"]);
+                    assert_eq!(s["hits"], real["hits"], "{context}: {}", s["id"]);
                 }
             }
         }
