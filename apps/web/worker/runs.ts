@@ -1,4 +1,4 @@
-import { ANALYSIS_VERSION, analyze, type Detail, type Summary } from "./analysis.ts";
+import { ANALYSIS_VERSION, analyze, type StoredDetail, type Summary } from "./analysis.ts";
 import type { Env, RunMessage } from "./env.ts";
 
 /** Must be the same as max_retries in wrangler.jsonc. */
@@ -167,7 +167,7 @@ export async function findRun(env: Env, userId: string, id: string) {
     id,
     ...row,
     summary: row.summary === null ? null : (JSON.parse(row.summary) as Partial<Summary>),
-    detail: detail && (await detail.json<Detail>()),
+    detail: detail && (await detail.json<StoredDetail>()),
   };
 }
 
@@ -183,7 +183,7 @@ export interface RunOverview {
 }
 export interface RunResult extends RunOverview {
   /** null if there is none, also for a run that was only analyzed by version 0. */
-  detail: Detail | null;
+  detail: StoredDetail | null;
 }
 
 /** JSON leaves out what is undefined. */

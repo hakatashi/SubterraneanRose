@@ -21,6 +21,7 @@ pub struct StageTable {
     stage: i64,
     /// In the order of the table.
     pub sections: Vec<Section>,
+    pub life_pieces: Vec<LifePiece>,
     chapter_marks: Vec<u32>,
     files: Vec<File>,
 }
@@ -35,6 +36,31 @@ pub struct Section {
     character: Option<i64>,
     #[serde(default)]
     shot: Option<i64>,
+    /// The number of the spell card on each difficulty.
+    #[serde(default)]
+    spells: BTreeMap<String, i64>,
+}
+
+/// An attack that leaves a life piece, unless the player misses or its time runs out.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LifePiece {
+    pub section: String,
+    /// Misses count from the beginning of this section, which comes just before.
+    #[serde(default)]
+    pub since: Option<String>,
+    /// It can appear before the section ends.
+    #[serde(default)]
+    pub early: bool,
+    /// Because of a bug of the game, there is none if the time of the attack before ran out.
+    #[serde(default)]
+    pub lost_after_timeout: bool,
+    /// The place in the script of the stage where the enemy that has it appears.
+    #[serde(default)]
+    pub appears: Option<u32>,
+    /// Misses only count after the boss has come to this file and offset, where a procedure begins.
+    #[serde(default)]
+    pub misses_from: Option<(usize, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -78,6 +104,12 @@ impl Table {
 }
 
 impl Section {
+    /// The number of its spell card, if it is one.
+    pub fn spell(&self, difficulty: Option<i64>) -> Option<i64> {
+        let letter = DIFFICULTIES.get(usize::try_from(difficulty?).ok()?)?;
+        self.spells.get(*letter).copied()
+    }
+
     /// Whether it exists with these settings, as in the header of the log. `None` if that is not known.
     pub fn exists(
         &self,
@@ -217,6 +249,36 @@ impl Tracker {
     pub fn damage(&mut self) {
         self.place = None;
         self.damaged = true;
+    }
+
+    /// Whether the enemy of this piece is there, or its misses count, if the table says when. Only valid after `update`.
+    pub fn has_started(&self, stage: &StageTable, piece: &LifePiece) -> bool {
+        let in_procedure = |(file, offset): (usize, u32)| {
+            self.bosses.values().any(|boss| {
+                let Boss::At(at) = boss else { return false };
+                let region = self.region(stage, *at);
+                at.file == file && region.is_some_and(|(_, r)| r.at == offset)
+            })
+        };
+        piece.appears.is_some_and(|at| self.has_passed(stage, at))
+            || piece.misses_from.is_some_and(in_procedure)
+    }
+
+    /// Whether the script of the stage has executed the instruction at this offset. Only valid after `update`.
+    fn has_passed(&self, stage: &StageTable, offset: u32) -> bool {
+        let Some(main) = self.main else { return false };
+        let (Some((file, now)), Some((_, target))) = (
+            self.region(stage, main),
+            self.region(stage, Location { offset, ..main }),
+        ) else {
+            return false;
+        };
+        if now.at == target.at {
+            return main.offset > offset;
+        }
+        // The script has come back from the procedure that contains it.
+        let call = file.calls.iter().find(|&&(_, to)| to == target.at);
+        now.script && call.is_some_and(|&(from, _)| main.offset > from)
     }
 
     /// Call this once per frame, after all of its rows.

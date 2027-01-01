@@ -53,6 +53,18 @@ class SectionsTest(unittest.TestCase):
                 values = [v for s in sections if key in s for v in (s[key].values() if key == "spells" else [s[key]])]
                 self.assertEqual(len(values), len(set(values)), key)
 
+    def test_names(self):
+        # scripts/check_messages.py compares the languages with each other.
+        names = json.loads((FOLDER / "locales/ja.json").read_text(encoding="utf-8"))
+        used = set()
+        for table in self.tables():
+            for s in (s for stage in table["stages"] for s in stage["sections"]):
+                # One name, or one for each difficulty
+                keys = {s["id"]} if s["id"] in names else {f"{s['id']}.{d}" for d in s.get("spells", ["?"])}
+                self.assertEqual(keys - set(names), set(), "no name")
+                used |= keys
+        self.assertEqual(set(names) - used, set(), "not in the tables")
+
     def test_positions(self):
         for table in self.tables():
             for stage in table["stages"]:
@@ -80,6 +92,37 @@ class SectionsTest(unittest.TestCase):
                 f, begin, end = scripts[0]
                 for at in stage["chapterMarks"] + [at for at, _ in f["calls"]]:
                     self.assertTrue(begin <= at < end)
+
+    def test_life_pieces(self):
+        for table in self.tables():
+            # Of the attacks that depend on the difficulty or the shot type, a run only has one.
+            counts = []
+            for stage in table["stages"]:
+                order = [s["id"] for s in stage["sections"]]
+                kinds = {s["id"]: s["kind"] for s in stage["sections"]}
+                pieces = stage["lifePieces"]
+                ids = [p["section"] for p in pieces]
+                self.assertEqual(ids, [i for i in order if i in ids])
+                self.assertEqual(len(ids), len(set(ids)))
+                counts.append(len({re.sub(r"(-(reimu|marisa))?-[a-z]+$", "", i) for i in ids}))
+                self.assertLessEqual(sum("appears" in p or "missesFrom" in p for p in pieces), 1)
+                for p in pieces:
+                    if "missesFrom" in p:
+                        file, at = p["missesFrom"]
+                        self.assertIn({"at": at, "section": p["section"]}, stage["files"][file]["regions"])
+                    self.assertLessEqual(
+                        set(p), {"section", "since", "early", "lostAfterTimeout", "appears", "missesFrom"}
+                    )
+                    self.assertEqual(kinds[p["section"]] == "chapter", "appears" in p)
+                    if "since" in p:
+                        self.assertIn(kinds[p["since"]], ("intro", "midboss"))
+                    if "appears" in p:
+                        regions = [f["regions"] for f in stage["files"] if any("script" in r for r in f["regions"])]
+                        before = [r for r in regions[0] if r["at"] <= p["appears"]]
+                        self.assertTrue({"script", "called"} & set(before[-1]))
+            # Design document, appendix A.2.
+            if table["game"] == "th11":
+                self.assertEqual(counts, [7, 7, 8, 9, 10, 9, 20])
 
     def test_history(self):
         for table in self.tables():

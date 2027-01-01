@@ -20,6 +20,16 @@
     {"id": "th11-1-intro", "kind": "intro"},
     {"id": "th11-1-clear", "kind": "clear"}
    ],
+   "lifePieces": [
+    {"section": "th11-1-midboss-1"},
+    {"section": "th11-1-midboss-2"},
+    {"section": "th11-1-midboss-3-en"},
+    {"section": "th11-1-midboss-3-hl"},
+    {"section": "th11-1-boss-1", "since": "th11-1-intro"},
+    {"section": "th11-1-boss-2"},
+    {"section": "th11-1-boss-3", "lostAfterTimeout": true},
+    {"section": "th11-1-boss-4"}
+   ],
    "chapterMarks": [68392, 68596, 68748],
    "files": [
     {
@@ -71,6 +81,15 @@
     {"id": "th11-2-intro", "kind": "intro"},
     {"id": "th11-2-clear", "kind": "clear"}
    ],
+   "lifePieces": [
+    {"section": "th11-2-midboss-1"},
+    {"section": "th11-2-midboss-2"},
+    {"section": "th11-2-boss-1", "since": "th11-2-intro"},
+    {"section": "th11-2-boss-2"},
+    {"section": "th11-2-boss-3", "lostAfterTimeout": true},
+    {"section": "th11-2-boss-4"},
+    {"section": "th11-2-boss-5", "lostAfterTimeout": true}
+   ],
    "chapterMarks": [61976, 62148, 62216],
    "files": [
     {
@@ -118,6 +137,16 @@
     {"id": "th11-3-boss-6", "kind": "boss", "thprac": "TH11_ST3_BOSS6", "spells": {"E": 38, "N": 39, "H": 40, "L": 41}},
     {"id": "th11-3-intro", "kind": "intro"},
     {"id": "th11-3-clear", "kind": "clear"}
+   ],
+   "lifePieces": [
+    {"section": "th11-3-midboss-2", "since": "th11-3-midboss-1"},
+    {"section": "th11-3-midboss-3"},
+    {"section": "th11-3-boss-1"},
+    {"section": "th11-3-boss-2"},
+    {"section": "th11-3-boss-3", "lostAfterTimeout": true},
+    {"section": "th11-3-boss-4"},
+    {"section": "th11-3-boss-5", "lostAfterTimeout": true},
+    {"section": "th11-3-boss-6"}
    ],
    "chapterMarks": [84760, 84896],
    "files": [
@@ -233,6 +262,32 @@
     },
     {"id": "th11-4-intro", "kind": "intro"},
     {"id": "th11-4-clear", "kind": "clear"}
+   ],
+   "lifePieces": [
+    {"section": "th11-4-chapter-7", "early": true, "appears": 46180},
+    {"section": "th11-4-midboss-1"},
+    {"section": "th11-4-midboss-2"},
+    {"section": "th11-4-boss-1"},
+    {"section": "th11-4-boss-2"},
+    {"section": "th11-4-boss-3", "early": true, "lostAfterTimeout": true},
+    {"section": "th11-4-boss-4-reimu-a"},
+    {"section": "th11-4-boss-5-reimu-a"},
+    {"section": "th11-4-boss-6-reimu-a"},
+    {"section": "th11-4-boss-4-reimu-b"},
+    {"section": "th11-4-boss-5-reimu-b"},
+    {"section": "th11-4-boss-6-reimu-b"},
+    {"section": "th11-4-boss-4-reimu-c"},
+    {"section": "th11-4-boss-5-reimu-c"},
+    {"section": "th11-4-boss-6-reimu-c"},
+    {"section": "th11-4-boss-4-marisa-a"},
+    {"section": "th11-4-boss-5-marisa-a"},
+    {"section": "th11-4-boss-6-marisa-a"},
+    {"section": "th11-4-boss-4-marisa-b"},
+    {"section": "th11-4-boss-5-marisa-b"},
+    {"section": "th11-4-boss-6-marisa-b"},
+    {"section": "th11-4-boss-4-marisa-c"},
+    {"section": "th11-4-boss-5-marisa-c"},
+    {"section": "th11-4-boss-6-marisa-c"}
    ],
    "chapterMarks": [63476, 63560, 63696, 63728, 63864, 63916],
    "files": [
@@ -384,6 +439,18 @@
     {"id": "th11-5-intro", "kind": "intro"},
     {"id": "th11-5-clear", "kind": "clear"}
    ],
+   "lifePieces": [
+    {"section": "th11-5-midboss-1"},
+    {"section": "th11-5-midboss-2"},
+    {"section": "th11-5-midboss-3"},
+    {"section": "th11-5-boss-1", "since": "th11-5-intro"},
+    {"section": "th11-5-boss-2"},
+    {"section": "th11-5-boss-3"},
+    {"section": "th11-5-boss-4"},
+    {"section": "th11-5-boss-5"},
+    {"section": "th11-5-boss-6"},
+    {"section": "th11-5-boss-7"}
+   ],
    "chapterMarks": [26588, 26640, 26744, 26796, 26848],
    "files": [
     {
@@ -465,6 +532,17 @@
     {"id": "th11-6-boss-9", "kind": "boss", "thprac": "TH11_ST6_BOSS9", "spells": {"E": 158, "N": 159, "H": 160, "L": 161}},
     {"id": "th11-6-intro", "kind": "intro"},
     {"id": "th11-6-clear", "kind": "clear"}
+   ],
+   "lifePieces": [
+    {"section": "th11-6-midboss-1", "missesFrom": [2, 844]},
+    {"section": "th11-6-boss-1", "since": "th11-6-intro"},
+    {"section": "th11-6-boss-2"},
+    {"section": "th11-6-boss-3"},
+    {"section": "th11-6-boss-4"},
+    {"section": "th11-6-boss-5"},
+    {"section": "th11-6-boss-6"},
+    {"section": "th11-6-boss-7"},
+    {"section": "th11-6-boss-8"}
    ],
    "chapterMarks": [16660, 16712, 16888, 16940, 16992],
    "files": [
@@ -557,6 +635,28 @@
     {"id": "th11-ex-boss-18", "kind": "boss", "thprac": "TH11_ST7_END_S10", "spells": {"X": 174}},
     {"id": "th11-ex-intro", "kind": "intro"},
     {"id": "th11-ex-clear", "kind": "clear"}
+   ],
+   "lifePieces": [
+    {"section": "th11-ex-midboss-1", "missesFrom": [2, 956]},
+    {"section": "th11-ex-midboss-2"},
+    {"section": "th11-ex-midboss-3"},
+    {"section": "th11-ex-boss-1", "since": "th11-ex-intro"},
+    {"section": "th11-ex-boss-2"},
+    {"section": "th11-ex-boss-3"},
+    {"section": "th11-ex-boss-4"},
+    {"section": "th11-ex-boss-5"},
+    {"section": "th11-ex-boss-6"},
+    {"section": "th11-ex-boss-7"},
+    {"section": "th11-ex-boss-8"},
+    {"section": "th11-ex-boss-9"},
+    {"section": "th11-ex-boss-10"},
+    {"section": "th11-ex-boss-11"},
+    {"section": "th11-ex-boss-12"},
+    {"section": "th11-ex-boss-13"},
+    {"section": "th11-ex-boss-14"},
+    {"section": "th11-ex-boss-15"},
+    {"section": "th11-ex-boss-16"},
+    {"section": "th11-ex-boss-17"}
    ],
    "chapterMarks": [19528, 19580, 19684, 19836, 19888, 19940],
    "files": [
