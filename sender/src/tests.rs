@@ -729,6 +729,23 @@ fn logs_do_not_wait_for_replays() {
 }
 
 #[test]
+fn replays_add_little_when_the_server_is_down() {
+    let folder = Folder::new();
+    let server = Server::start(|_, _| (500, ""));
+    let store = paired(&folder, &server);
+    for n in 1..=6 {
+        let log = folder.add_log(n);
+        if n > 3 {
+            store.mark(&log, Mark::Sent, "public").unwrap();
+            folder.add_replay(n, "rpy");
+        }
+    }
+    let got = Sender::new(&server.api, &store, no_sleep).round(true);
+    assert!(matches!(got.next, Next::Failed(_)), "{got:?}");
+    assert_eq!(server.runs().len(), 3 + 1);
+}
+
+#[test]
 fn an_unreadable_complete_replay_is_not_replaced_by_a_partial_one() {
     let folder = Folder::new();
     let store = folder.store();

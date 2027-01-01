@@ -96,12 +96,14 @@ impl<'a> Sender<'a> {
         let Some(token) = self.store.token(self.api.server()) else {
             return Ok(Next::Unpaired);
         };
-        let next = self.send_logs(&token, &mut report.logs)?;
+        let (next, gave_up) = self.send_logs(&token, &mut report.logs)?;
+        // The server is probably down, but it may also be that only these logs are broken.
+        let tries = if gave_up { 1 } else { FAILURES_PER_ROUND };
         // The logs come first, because they are what counts. If one failed, it is tried again earlier than a replay
         // that has to wait for the limit of the day.
         match next {
             Next::Done | Next::Failed(_) => {
-                match self.send_replays(&token, partial_replays, &mut report.replays)? {
+                match self.send_replays(&token, partial_replays, tries, &mut report.replays)? {
                     Next::Done => Ok(next),
                     Next::WaitWithReplays(_) | Next::Failed(_) if next != Next::Done => Ok(next),
                     other => Ok(other),
@@ -111,7 +113,8 @@ impl<'a> Sender<'a> {
         }
     }
 
-    fn send_logs(&mut self, token: &str, count: &mut Count) -> std::io::Result<Next> {
+    /// Also returns whether it stopped because too many logs failed.
+    fn send_logs(&mut self, token: &str, count: &mut Count) -> std::io::Result<(Next, bool)> {
         let mut runs = self.store.unsent()?;
         runs.retain(|run| !self.done.contains(run));
         self.seen.extend(self.new_runs(&runs));
@@ -137,10 +140,10 @@ impl<'a> Sender<'a> {
                 }
                 Upload::Revoked => {
                     self.store.delete_token()?;
-                    return Ok(Next::Revoked);
+                    return Ok((Next::Revoked, false));
                 }
-                Upload::NotAllowed => return Ok(Next::NotAllowed),
-                Upload::Wait(time) => return Ok(Next::Wait(time)),
+                Upload::NotAllowed => return Ok((Next::NotAllowed, false)),
+                Upload::Wait(time) => return Ok((Next::Wait(time), false)),
                 Upload::Failed(reason) => {
                     *self.failures.entry(run).or_default() += 1;
                     next = Next::Failed(reason);
@@ -151,13 +154,14 @@ impl<'a> Sender<'a> {
                 }
             }
         }
-        Ok(next)
+        Ok((next, failures == FAILURES_PER_ROUND))
     }
 
     fn send_replays(
         &mut self,
         token: &str,
         partial: bool,
+        tries: u32,
         count: &mut Count,
     ) -> std::io::Result<Next> {
         let mut runs = self.store.unsent_replays(partial)?;
@@ -188,7 +192,7 @@ impl<'a> Sender<'a> {
                     *self.replay_failures.entry(run).or_default() += 1;
                     next = Next::Failed(reason);
                     failures += 1;
-                    if failures == FAILURES_PER_ROUND {
+                    if failures == tries {
                         break;
                     }
                     continue;
