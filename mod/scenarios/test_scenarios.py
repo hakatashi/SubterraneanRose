@@ -152,7 +152,7 @@ class CheckTest(unittest.TestCase):
             self.assertIn("the loader did not run", run.check(Path(folder), "start close", "", []))
 
 
-def replay_file(inputs=b"\1\0\0\0\0\0" * 50, name=b"AUTO    ", score=5, stage=1):
+def replay_file(inputs=b"\1\0\0\0\0\0" * 50, name=b"AUTO    ", score=5, stage=1, spell_time=0):
     """Make a replay with one stage. The compression of the recorder is tested in rows_test.cpp."""
     head = bytearray(rpy.BODY_HEADER)
     head[:8] = name
@@ -160,7 +160,8 @@ def replay_file(inputs=b"\1\0\0\0\0\0" * 50, name=b"AUTO    ", score=5, stage=1)
     struct.pack_into("<i", head, 0x58, 1)
     rates = b"\x3c" * 2
     stage_head = struct.pack("<H2xii", stage, len(inputs) // rpy.INPUT, len(inputs) + len(rates))
-    body = bytes(head) + stage_head.ljust(rpy.STAGE_HEADER, b"\0") + inputs + rates
+    stage_head = (stage_head.ljust(0x3C, b"\0") + struct.pack("<i", spell_time)).ljust(rpy.STAGE_HEADER, b"\0")
+    body = bytes(head) + stage_head + inputs + rates
     bits = "".join(f"1{byte:08b}" for byte in body) + "0" * 14
     bits = bits.ljust((len(bits) + 7) // 8 * 8, "0")
     packed = int(bits, 2).to_bytes(len(bits) // 8, "big")
@@ -198,6 +199,13 @@ class ReplayTest(unittest.TestCase):
         for other in ({"score": 6}, {"stage": 2}, {"inputs": frame * 49}, {"inputs": frame * 300}):
             with self.subTest(other):
                 self.assertTrue(rpy.differences(ours, replay_file(**other)))
+
+    def test_time_of_a_spell(self):
+        # It is another one when the same is played again, but both files of one play have the same.
+        one, other = replay_file(spell_time=1), replay_file(spell_time=2)
+        self.assertEqual(rpy.play(one), rpy.play(other))
+        self.assertNotEqual(rpy.play(one), rpy.play(replay_file(stage=2)))
+        self.assertTrue(rpy.differences(one, other))
 
     def test_every_run_has_one_replay(self):
         def check(files, game=None):

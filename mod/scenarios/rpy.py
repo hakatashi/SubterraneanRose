@@ -8,6 +8,7 @@ import struct
 import sys
 
 HEADER, BODY_HEADER, STAGE_HEADER = 0x24, 0x70, 0x90
+SPELL_TIMES = slice(0x3C, 0x8C)  # In the header of a stage. What the clock said, so it differs every time.
 INPUT = 6
 END_OF_INPUT = b"\xff" * INPUT
 MAX_TAIL = 180  # The game keeps recording for about 120 frames while the menu after a clear is open.
@@ -83,6 +84,14 @@ def read(file):
     if at != size:
         raise ValueError("bytes after the last stage")
     return body[:BODY_HEADER], stages
+
+
+def play(file):
+    """Return what has to be the same if the same is played again: the headers and the inputs of the stages."""
+    return {
+        number: (head[: SPELL_TIMES.start] + head[SPELL_TIMES.stop :], inputs)
+        for number, (head, inputs, _) in read(file)[1].items()
+    }
 
 
 def info(file):

@@ -272,13 +272,8 @@ def compare_replays(a, b):
         if describe(log_a.read_bytes())[0].startswith("replay "):
             continue
         (path_a, complete), (path_b, _) = auto_replay(log_a), auto_replay(log_b)
-        if complete:
-            stages = [
-                {n: (head, inputs) for n, (head, inputs, _) in rpy.read(p.read_bytes())[1].items()}
-                for p in (path_a, path_b)
-            ]
-            if stages[0] != stages[1]:
-                found.append(f"{path_a} and {path_b} are different")
+        if complete and rpy.play(path_a.read_bytes()) != rpy.play(path_b.read_bytes()):
+            found.append(f"{path_a} and {path_b} are different")
     return found
 
 
