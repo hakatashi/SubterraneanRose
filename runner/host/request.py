@@ -85,6 +85,11 @@ def put(root, run, names):
         with zipfile.ZipFile(new / "scenario.zip") as archive:
             tests = json.loads(archive.read("tests.json"))
         names = choose(tests, names)
+        # Better now than after a long test.
+        if any(tests[n].get("playback") for n in names):
+            scenarios.load_config()
+            if not shutil.which("docker"):
+                raise SystemExit("The replays of these tests are played back with Docker, which was not found")
         (new / "job.json").write_text(json.dumps({"id": job, "run": run, "tests": names}))
         new.rename(queue / job)
     except BaseException:
@@ -144,18 +149,19 @@ def unpack_build(job, build):
 
 
 def play_back(out, test, build):
-    """Play the replays of a test to the end with Wine on this machine, and return where they differ from the play."""
-    problems = []
+    """Play the replays of a test to the end with Wine on this machine. Return the problems and the notes."""
+    problems, notes = [], []
     for number, steps in enumerate(test.get("playback", [])):
         log = scenarios.records(out)[1 + number]
         end = "gameover" if scenarios.describe(log.read_bytes())[0].split()[1] == "gameover" else "unknown"
         session = (steps, [f"replay {end} -"])
         turn = out / f"playback-{number}"
-        found, _ = scenarios.play_back(
+        found, more = scenarios.play_back(
             scenarios.load_config(), build, out, turn, number, session, PLAYBACK, threading.Semaphore(1)
         )
         problems += found
-    return problems
+        notes += more
+    return problems, notes
 
 
 def report(out, result, tests, names, build=None):
@@ -170,13 +176,19 @@ def report(out, result, tests, names, build=None):
         problems = (
             judge(out / name, tests[name], ran[name]["outcome"], ran[name]["left"]) if name in ran else ["not run"]
         )
+        notes = []
         if build and not problems:
-            problems = play_back(out / name, tests[name], build)
+            try:
+                problems, notes = play_back(out / name, tests[name], build)
+            except (OSError, ValueError) as e:  # The other tests have results too.
+                problems = [f"playing back: {e}"]
         good &= not problems
         print(f"{'FAILED' if problems else 'ok'}\t{name}")
         # This happens without the MOD too. Much more often than usual, it may still be the fault of the MOD.
         if froze := ran.get(name, {}).get("froze"):
             print(f"\tnote: the game froze {froze} time(s) while loading, and was started again up to 2 times")
+        for note in notes:
+            print(f"\tnote: playing back: {note}")
         for problem in problems:
             print(f"\t{problem}")
     return good
@@ -189,7 +201,7 @@ def main():
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="the folder that is given to serve.py")
     parser.add_argument("--wait", type=int, default=4 * 3600, help="seconds until the request is taken back")
     args = parser.parse_args()
-    root = args.root.expanduser()
+    root = args.root.expanduser().resolve()
     commit = subprocess.run(
         ["git", "rev-parse", "--verify", f"{args.commit}^{{commit}}"], stdout=subprocess.PIPE, text=True, check=True
     ).stdout.strip()

@@ -36,7 +36,7 @@ SSH で受け付けるのは、`next`、`artifact <仕事> <成果物>`、`resul
 
 `driver.log`・`trace.log`・`run.log`、記録したログ、記録 DLL とゲームが保存したリプレイ、起動の回数、`sender.lock`、ゲーム自身の機能で保存した画面、thcrap のログのうち throse の行、実行の結果(`result.json`)だけを返す。画面は `P` キーと同じ処理で保存するので、ほかの窓は写らない。thcrap のログの残りは PC のパスを含むので返さない。
 
-リプレイの再生は PC では行わない。`playback` のあるテストでは、`request.py` が、自動で保存されたリプレイを[開発機の Wine](../docs/procedures/scenarios-on-wine.md) で32倍速で再生し、PC での記録と比べる。
+リプレイの再生は PC では行わない。等速なので、プレイと同じ時間がもう一度かかるためである。`playback` のあるテストでは、`request.py` が、自動で保存されたリプレイを[開発機の Wine](../docs/procedures/scenarios-on-wine.md) で32倍速で再生し、PC での記録と比べる。
 
 ## 開発
 

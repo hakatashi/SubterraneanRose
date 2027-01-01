@@ -93,6 +93,20 @@ class ServeTest(unittest.TestCase):
         written = json.loads((self.root / "queue" / job / "job.json").read_text())
         self.assertEqual(written, {"id": job, "run": 5, "tests": ["new"]})
 
+    def test_playbacks_are_prepared_before_the_request(self):
+        def download(run, folder):
+            with zipfile.ZipFile(folder / "scenario.zip", "w") as archive:
+                archive.writestr("tests.json", json.dumps(TESTS))
+
+        with (
+            mock.patch.object(request, "download", download),
+            mock.patch.object(request.scenarios, "load_config", side_effect=SystemExit("not found")),
+        ):
+            with self.assertRaises(SystemExit):
+                request.put(self.root, 5, ["clear"])
+            self.assertEqual([p.name for p in (self.root / "queue").iterdir() if p.name not in ("1-a", "2-b")], [])
+            request.put(self.root, 5, ["proxy"])
+
 
 class JudgeTest(unittest.TestCase):
     def setUp(self):
@@ -169,14 +183,28 @@ class JudgeTest(unittest.TestCase):
         for problems in ([], ["a difference"]):
             with (
                 mock.patch.object(request.scenarios, "load_config", dict),
-                mock.patch.object(request.scenarios, "play_back", return_value=(problems, [])) as play_back,
-                redirect_stdout(io.StringIO()),
+                mock.patch.object(request.scenarios, "play_back", return_value=(problems, ["a note"])) as play_back,
+                redirect_stdout(io.StringIO()) as printed,
             ):
                 good = request.report(self.root, result, TESTS, ["clear"], self.root / "build")
             self.assertEqual(good, not problems)
+            self.assertIn("note: playing back: a note", printed.getvalue())
             [call] = play_back.call_args_list
             session = ("god replay replay-end close", ["replay unknown -"])
             self.assertEqual(call.args[1:6], (self.root / "build", out, out / "playback-0", 0, session))
+
+    def test_a_failed_playback_does_not_hide_the_other_tests(self):
+        for name in ("crash", "proxy"):
+            self.results(name)
+        tests = [{"name": n, "outcome": "ended", "left": []} for n in ("crash", "proxy")]
+        result = {"commit": "c", "runner": "1", "tests": tests}
+        with (
+            mock.patch.object(request, "play_back", side_effect=[OSError("no docker"), ([], [])]),
+            redirect_stdout(io.StringIO()) as printed,
+        ):
+            self.assertFalse(request.report(self.root, result, TESTS, ["crash", "proxy"], self.root / "build"))
+        self.assertIn("no docker", printed.getvalue())
+        self.assertIn("ok\tproxy", printed.getvalue())
 
     def test_missing_tools(self):
         out = self.results("proxy")
