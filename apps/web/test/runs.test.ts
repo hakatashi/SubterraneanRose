@@ -888,6 +888,11 @@ test("nobody can see or change the categories and challenges of another person",
   expect(await change("PUT", `${MARISA_C}/selected-challenge`, ["clear"], "second")).toEqual(clear);
   await change("POST", `${MARISA_C}/challenges`, ["clear", "no_bomb"], "second");
   await change("PUT", `${MARISA_C}/selected-challenge`, ["clear", "no_bomb"], "second");
+  // The goal of the other person does not take the own selection away.
+  expect(await change("PUT", `${MARISA_C}/selected-challenge`, goal, "second")).toBe(404);
+  expect(await page("/api/categories", "second")).toMatchObject({
+    categories: [{ challenges: [{ selected: false }, { selected: true }] }],
+  });
   expect(await page("/api/categories")).toEqual(before);
 
   for (const [user, status] of [

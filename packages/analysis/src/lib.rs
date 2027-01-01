@@ -469,10 +469,16 @@ mod tests {
             got["summary"]["category"].clone()
         };
         assert_eq!(category("", ""), "th11.normal.reimu-a");
-        assert_eq!(
-            category("\"difficulty\":1", "\"difficulty\":4"),
-            "th11.extra.reimu-a"
-        );
+        // Users' data refers to these.
+        for (i, name) in ["easy", "normal", "hard", "lunatic", "extra"]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(
+                category("\"difficulty\":1", &format!("\"difficulty\":{i}")),
+                format!("th11.{name}.reimu-a")
+            );
+        }
         // A run that starts at a later stage belongs to the same one.
         assert_eq!(category("\"full\"", "\"continued\""), "th11.normal.reimu-a");
         for (from, to) in [
