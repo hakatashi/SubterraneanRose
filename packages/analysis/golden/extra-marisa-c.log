@@ -1,4 +1,4 @@
-throse-log	1	{"run":"01941f29-7c00-7000-8000-000000000000","kind":"replay","game":"th11","exe":"2978b17f6184d100d249d4311348dd30c5c32ec75c014b667a525b797d3d8813","mod":"0.1.0","loader":{"version":"0.1.0","route":"proxy"},"tools":[],"started":"2027-01-01T12:00:00+09:00","difficulty":4,"character":1,"shot":2,"initial":{"lives":2},"power":{"unit":20,"max":80},"score_unit":10,"sample":["score","piv","signal","graze","power","x","y"]}
+throse-log	1	{"run":"01941f29-7c00-7000-8000-000000000000","kind":"replay","game":"th11","exe":"2978b17f6184d100d249d4311348dd30c5c32ec75c014b667a525b797d3d8813","mod":"0.1.0","loader":{"version":"0.1.0","route":"proxy"},"tools":[],"started":"2027-01-01T12:00:00+09:00","difficulty":4,"character":1,"shot":2,"initial":{"lives":2},"power":{"unit":20,"max":80},"score_unit":10,"sample":["power"]}
 f	643	7	1
 credit	1	0
 ecl	0	604f1bf6
@@ -8,22 +8,68 @@ ecl	3	b5a0cd10
 main	0	19476	-179.000
 spell	0	0
 lives	2
+life_pieces	0
+sample	0
 f	823	7	181
 main	0	6408	-9.000
+f	832	7	190
+sample	1
+f	862	7	220
+sample	2
+f	872	7	230
+sample	3
+f	892	7	250
+sample	4
+f	912	7	270
+sample	5
+f	932	7	290
+sample	6
+f	952	7	310
+sample	7
+f	982	7	340
+sample	8
+f	992	7	350
+sample	9
 f	1023	7	381
 main	0	19528	-199.000
+f	1192	7	550
+sample	19
+f	1202	7	560
+sample	20
 f	1223	7	581
 main	0	6684	-299.000
+f	1432	7	790
+sample	21
+f	1462	7	820
+sample	24
+f	1492	7	850
+sample	25
 f	1523	7	881
 main	0	6800	-299.000
 f	1823	7	1181
 main	0	6916	-299.000
+f	1872	7	1230
+sample	29
+f	1882	7	1240
+sample	35
 f	2123	7	1481
 main	0	19580	-299.000
+f	2362	7	1720
+sample	36
+f	2372	7	1730
+sample	40
 f	2423	7	1781
 main	0	19632	-299.000
+f	2642	7	2000
+sample	43
+f	2652	7	2010
+sample	45
 f	2723	7	2081
 main	0	7296	-4.000
+f	2752	7	2110
+sample	49
+f	2762	7	2120
+sample	55
 f	2823	7	2181
 main	0	7584	-4.000
 f	2923	7	2281
@@ -40,25 +86,46 @@ f	3583	7	2941
 main	0	9012	-119.000
 f	3703	7	3061
 main	0	9080	-119.000
+f	3752	7	3110
+sample	57
 f	3823	7	3181
 main	0	9148	-119.000
 f	3943	7	3301
 main	0	9216	-119.000
+f	4052	7	3410
+sample	59
 f	4063	7	3421
 main	0	9284	-119.000
 f	4183	7	3541
 main	0	9352	-89.000
+f	4262	7	3620
+sample	61
 f	4273	7	3631
 main	0	9420	-89.000
 f	4363	7	3721
 main	0	9488	-89.000
+f	4412	7	3770
+sample	63
 f	4453	7	3811
 main	0	9556	-89.000
+f	4492	7	3850
+sample	64
+f	4502	7	3860
+sample	65
 f	4543	7	3901
 main	0	19736	-259.000
+f	4582	7	3940
+sample	67
+f	4672	7	4030
+sample	69
+f	4742	7	4100
+sample	70
+f	4752	7	4110
+sample	71
 f	4803	7	4161
 main	0	19804	0.000
 boss	0	2	664
+boss_timeout	0	0
 f	5264	7	4622
 main	0	19820	0.000
 boss	0	2	1296
@@ -111,6 +178,8 @@ boss	0	2	6716
 spell	163	3
 f	6868	7	6226
 spell	163	67
+f	6881	7	6239
+life_pieces	1
 f	6897	7	6255
 boss	0	2	6740
 f	6957	7	6315
@@ -129,6 +198,7 @@ f	7277	7	6635
 boss	0	2	7432
 f	7297	7	6655
 bomb	player=1	bombing=0>1	time=0>1	power=71>51
+sample	51
 f	7337	7	6695
 boss	0	2	6948
 f	7367	7	6725
@@ -167,10 +237,14 @@ boss	0	2	8924
 spell	164	3
 f	8125	7	7483
 spell	164	67
+f	8137	7	7495
+life_pieces	2
 f	8154	7	7512
 boss	0	2	8948
 f	8214	7	7572
 boss	0	2	13300
+f	8222	7	7580
+sample	61
 f	8229	7	7587
 boss	0	2	13364
 f	8236	7	7594
@@ -241,6 +315,7 @@ f	8588	7	7946
 boss	0	2	13300
 f	8598	7	7956
 bomb	player=1	bombing=0>1	time=920>1	power=61>41
+sample	41
 f	8603	7	7961
 boss	0	2	13364
 f	8610	7	7968
@@ -409,6 +484,8 @@ f	9505	7	8863
 boss	0	2	13364
 f	9512	7	8870
 boss	0	2	13300
+f	9522	7	8880
+sample	51
 f	9527	7	8885
 boss	0	2	13364
 f	9534	7	8892
@@ -547,6 +624,7 @@ f	10254	7	9612
 spell	164	65
 f	10255	7	9613
 bomb	player=4>1	bombing=0>1	time=920>1	power=51>31
+sample	31
 f	10260	7	9618
 boss	0	2	13300
 f	10275	7	9633
@@ -569,8 +647,13 @@ f	10564	7	9922
 main	0	10364	-4.000
 f	10664	7	10022
 main	0	10652	-4.000
+f	10690	7	10048
+life_pieces	3
+f	10692	7	10050
+sample	56
 f	10693	7	10051
 bomb	player=1	bombing=0>1	time=57>1	power=56>38
+sample	38
 f	10764	7	10122
 main	0	10940	-4.000
 f	10864	7	10222
@@ -591,14 +674,23 @@ f	11444	7	10802
 main	0	12232	-59.000
 f	11470	7	10828
 bomb	player=1	bombing=0>1	time=231>1	power=38>18
+sample	18
 f	11504	7	10862
 main	0	12392	-59.000
 f	11564	7	10922
 main	0	12552	-59.000
+f	11592	7	10950
+sample	20
 f	11624	7	10982
 main	0	12712	-59.000
 f	11684	7	11042
 main	0	19940	-179.000
+f	11802	7	11160
+sample	21
+f	11812	7	11170
+sample	24
+f	11822	7	11180
+sample	26
 f	11864	7	11222
 main	0	7296	-4.000
 f	11964	7	11322
@@ -615,26 +707,63 @@ f	12464	7	11822
 main	0	12872	-149.000
 f	12614	7	11972
 main	0	12988	-149.000
+f	12652	7	12010
+sample	27
+f	12662	7	12020
+sample	31
 f	12764	7	12122
 main	0	13104	-149.000
 f	12914	7	12272
 main	0	13220	-179.000
 f	13094	7	12452
 main	0	13288	-149.000
+f	13102	7	12460
+sample	39
+f	13112	7	12470
+sample	41
 f	13183	7	12541
 lives	1
 miss	player=4>2	lives=2>1	power=41	bombing=0
+f	13192	7	12550
+sample	0
 f	13244	7	12602
 main	0	13404	-149.000
+f	13282	7	12640
+sample	21
+f	13292	7	12650
+sample	42
+f	13302	7	12660
+sample	63
+f	13312	7	12670
+sample	64
 f	13394	7	12752
 main	0	13520	-149.000
+f	13422	7	12780
+sample	65
+f	13432	7	12790
+sample	66
+f	13442	7	12800
+sample	69
 f	13544	7	12902
 main	0	20024	-399.000
+f	13722	7	13080
+sample	70
+f	13732	7	13090
+sample	71
+f	13742	7	13100
+sample	74
+f	13772	7	13130
+sample	75
+f	13822	7	13180
+sample	77
 f	13944	7	13302
 main	0	20044	0.000
+f	13962	7	13320
+sample	80
 f	13999	7	13357
 main	0	20108	0.000
 boss	0	3	1384
+boss_timeout	0	0
 f	14154	7	13512
 boss	0	3	1864
 f	14174	7	13532
@@ -670,6 +799,8 @@ f	15047	7	14405
 spell	165	67
 f	15166	7	14524
 boss	0	3	19872
+f	15240	7	14598
+life_pieces	4
 f	15366	7	14724
 boss	0	3	19928
 f	15566	7	14924
@@ -703,13 +834,19 @@ f	17191	7	16549
 boss	0	3	4732
 f	17270	7	16628
 bomb	player=1	bombing=0>1	time=264>1	power=80>60
+sample	60
 f	17376	7	16734
 lives	2
+life_pieces	0
+f	18192	7	17550
+sample	70
 f	18359	7	17717
 boss	0	3	30632
 spell	166	3
 f	18360	7	17718
 spell	166	67
+f	18426	7	17784
+life_pieces	1
 f	18479	7	17837
 boss	0	3	30812
 f	18539	7	17897
@@ -724,6 +861,7 @@ f	19339	7	18697
 boss	0	3	30860
 f	19601	7	18959
 bomb	player=1	bombing=0>1	time=920>1	power=70>50
+sample	50
 f	19679	7	19037
 boss	0	3	30812
 f	19739	7	19097
@@ -739,16 +877,26 @@ f	20426	7	19784
 spell	166	2
 f	20485	7	19843
 boss	0	3	6472
+f	20492	7	19850
+sample	53
+f	20495	7	19853
+life_pieces	2
+f	20502	7	19860
+sample	60
+f	20522	7	19880
+sample	70
 f	20545	7	19903
 boss	0	3	6548
 f	20671	7	20029
 bomb	player=1	bombing=0>1	time=920>1	power=70>50
+sample	50
 f	20705	7	20063
 boss	0	3	6596
 f	20765	7	20123
 boss	0	3	6548
 f	20904	7	20262
 bomb	player=1	bombing=0>1	time=99>1	power=50>30
+sample	30
 f	20925	7	20283
 boss	0	3	6596
 f	20985	7	20343
@@ -768,19 +916,31 @@ f	21442	7	20800
 spell	167	67
 f	21501	7	20859
 boss	0	3	33680
+f	21512	7	20870
+life_pieces	3
 f	21561	7	20919
 boss	0	3	33904
+f	21832	7	21190
+sample	40
 f	21860	7	21218
 bomb	player=1	bombing=0>1	time=920>1	power=40>20
+sample	20
 f	21878	7	21236
 spell	167	65
 f	22362	7	21720
 bomb	player=1	bombing=0>1	time=48>1	power=20>0
+sample	0
 f	24241	7	23599
 boss	0	3	8220
 spell	167	64
 f	24242	7	23600
 spell	167	0
+f	24311	7	23669
+life_pieces	4
+f	24312	7	23670
+sample	6
+f	24322	7	23680
+sample	10
 f	24361	7	23719
 boss	0	3	8288
 f	24381	7	23739
@@ -830,6 +990,7 @@ f	25542	7	24900
 boss	0	3	35516
 f	25557	7	24915
 lives	3
+life_pieces	0
 f	25602	7	24960
 boss	0	3	35756
 f	28293	7	27651
@@ -839,6 +1000,18 @@ f	28294	7	27652
 spell	168	2
 f	28413	7	27771
 boss	0	3	11120
+f	28542	7	27900
+sample	11
+f	28552	7	27910
+sample	13
+f	28558	7	27916
+life_pieces	1
+f	28562	7	27920
+sample	14
+f	28572	7	27930
+sample	18
+f	28582	7	27940
+sample	20
 f	29541	7	28899
 boss	0	3	37984
 spell	169	11
@@ -846,6 +1019,8 @@ f	29542	7	28900
 spell	169	75
 f	29601	7	28959
 boss	0	3	38084
+f	29611	7	28969
+life_pieces	2
 f	29661	7	29019
 boss	0	3	38796
 f	30693	7	30051
@@ -856,13 +1031,21 @@ f	31826	7	31184
 spell	169	79
 f	31978	7	31336
 spell	169	75
+f	32532	7	31890
+timer	0	8
 f	32541	7	31899
 boss	0	3	12768
+boss_timeout	0	1
 f	32542	7	31900
 boss	0	3	13488
 spell	169	74
 f	32543	7	31901
 spell	169	10
+f	32602	7	31960
+life_pieces	3
+sample	25
+f	32612	7	31970
+sample	30
 f	32662	7	32020
 boss	0	3	13612
 f	32822	7	32180
@@ -871,6 +1054,7 @@ f	32882	7	32240
 boss	0	3	13612
 f	32911	7	32269
 bomb	player=1	bombing=0>1	time=135>1	power=30>10
+sample	10
 f	33042	7	32400
 boss	0	3	13660
 f	33102	7	32460
@@ -891,6 +1075,7 @@ f	33922	7	33280
 boss	0	3	13660
 f	33936	7	33294
 boss	0	3	43076
+boss_timeout	0	0
 spell	170	11
 f	33937	7	33295
 spell	170	75
@@ -898,6 +1083,8 @@ f	33996	7	33354
 boss	0	3	43156
 f	34056	7	33414
 boss	0	3	44008
+f	34190	7	33548
+life_pieces	4
 f	34306	7	33664
 boss	0	3	44828
 f	34556	7	33914
@@ -911,14 +1098,25 @@ spell	170	73
 f	35287	7	34645
 lives	2
 miss	player=4>2	lives=3>2	power=10	bombing=0
+f	35292	7	34650
+sample	0
 f	35306	7	34664
 boss	0	3	45648
+f	35402	7	34760
+sample	21
+f	35412	7	34770
+sample	42
+f	35422	7	34780
+sample	63
+f	35452	7	34810
+sample	64
 f	35556	7	34914
 boss	0	3	44008
 f	35806	7	35164
 boss	0	3	44828
 f	35906	7	35264
 bomb	player=1	bombing=0>1	time=590>1	power=64>44
+sample	44
 f	36056	7	35414
 boss	0	3	45648
 f	36306	7	35664
@@ -932,8 +1130,18 @@ f	36768	7	36126
 spell	170	8
 f	36887	7	36245
 boss	0	3	15496
+f	37022	7	36380
+sample	45
+f	37032	7	36390
+sample	48
+f	37042	7	36400
+sample	50
 f	37047	7	36405
 boss	0	3	15544
+f	37052	7	36410
+sample	51
+f	37062	7	36420
+sample	54
 f	37107	7	36465
 boss	0	3	15496
 f	37267	7	36625
@@ -959,6 +1167,7 @@ f	37964	7	37322
 boss	0	3	47764
 f	37983	7	37341
 lives	3
+life_pieces	0
 f	38084	7	37442
 boss	0	3	47840
 f	38164	7	37522
@@ -979,6 +1188,7 @@ f	38884	7	38242
 boss	0	3	47840
 f	38909	7	38267
 bomb	player=1	bombing=0>1	time=810>1	power=54>34
+sample	34
 f	38964	7	38322
 boss	0	3	47888
 f	39084	7	38442
@@ -997,6 +1207,8 @@ f	39684	7	39042
 boss	0	3	47840
 f	39764	7	39122
 boss	0	3	47888
+f	39832	7	39190
+sample	44
 f	39884	7	39242
 boss	0	3	47716
 f	39964	7	39322
@@ -1005,6 +1217,7 @@ f	40084	7	39442
 boss	0	3	47840
 f	40145	7	39503
 bomb	player=1	bombing=0>1	time=920>1	power=44>24
+sample	24
 f	40164	7	39522
 boss	0	3	47888
 f	40284	7	39642
@@ -1023,6 +1236,8 @@ f	40884	7	40242
 boss	0	3	47840
 f	40964	7	40322
 boss	0	3	47888
+f	41072	7	40430
+sample	34
 f	41084	7	40442
 boss	0	3	47716
 f	41164	7	40522
@@ -1034,8 +1249,18 @@ f	41269	7	40627
 spell	171	2
 f	41388	7	40746
 boss	0	3	17724
+f	41532	7	40890
+sample	36
+f	41542	7	40900
+sample	39
+f	41546	7	40904
+life_pieces	1
 f	41548	7	40906
 boss	0	3	17772
+f	41552	7	40910
+sample	40
+f	41562	7	40920
+sample	44
 f	41608	7	40966
 boss	0	3	17724
 f	41768	7	41126
@@ -1053,12 +1278,15 @@ f	42202	7	41560
 spell	172	67
 f	42261	7	41619
 boss	0	3	50984
+f	42274	7	41632
+life_pieces	2
 f	42321	7	41679
 boss	0	3	52040
 f	42551	7	41909
 boss	0	3	52288
 f	42665	7	42023
 bomb	player=1	bombing=0>1	time=920>1	power=44>24
+sample	24
 f	42781	7	42139
 boss	0	3	52444
 f	43011	7	42369
@@ -1071,6 +1299,8 @@ f	43471	7	42829
 boss	0	3	52952
 f	43556	7	42914
 spell	172	71
+f	43592	7	42950
+sample	34
 f	43701	7	43059
 boss	0	3	53200
 f	43738	7	43096
@@ -1085,6 +1315,7 @@ f	44391	7	43749
 boss	0	3	53616
 f	44554	7	43912
 bomb	player=1	bombing=0>1	time=920>1	power=34>14
+sample	14
 f	44621	7	43979
 boss	0	3	52040
 f	44637	7	43995
@@ -1099,12 +1330,15 @@ f	45311	7	44669
 boss	0	3	52600
 f	45481	7	44839
 boss	0	3	52640
+f	45482	7	44840
+sample	24
 f	45541	7	44899
 boss	0	3	52704
 f	45696	7	45054
 spell	172	71
 f	45751	7	45109
 bomb	player=1	bombing=0>1	time=920>1	power=24>4
+sample	4
 f	45771	7	45129
 boss	0	3	52952
 f	45927	7	45285
@@ -1149,8 +1383,11 @@ f	48301	7	47659
 boss	0	3	53200
 f	48383	7	47741
 spell	172	65
+f	48492	7	47850
+timer	0	8
 f	48501	7	47859
 boss	0	3	55052
+boss_timeout	0	1
 f	48502	7	47860
 boss	0	3	55904
 spell	172	64
@@ -1210,10 +1447,15 @@ lives	2
 miss	player=4>2	lives=3>2	power=4	bombing=0
 f	51002	7	50360
 boss	0	3	57464
+sample	0
 f	51027	7	50385
 spell	173	73
 f	51122	7	50480
 boss	0	3	57648
+f	51152	7	50510
+sample	22
+f	51162	7	50520
+sample	64
 f	51163	7	50521
 spell	173	77
 f	51182	7	50540
@@ -1236,12 +1478,18 @@ boss	0	3	58064
 f	51634	7	50992
 lives	1
 miss	player=4>2	lives=2>1	power=64	bombing=0
+f	51642	7	51000
+sample	0
 f	51662	7	51020
 boss	0	3	58116
 f	51722	7	51080
 boss	0	3	58168
 f	51782	7	51140
 boss	0	3	58220
+f	51792	7	51150
+sample	42
+f	51802	7	51160
+sample	64
 f	51842	7	51200
 boss	0	3	58272
 f	51902	7	51260
@@ -1254,6 +1502,8 @@ f	52082	7	51440
 boss	0	3	58480
 f	52142	7	51500
 boss	0	3	58532
+f	52152	7	51510
+timer	0	9
 f	52162	7	51520
 boss	0	3	20344
 f	52163	7	51521
@@ -1261,6 +1511,8 @@ boss	0	3	21116
 spell	173	72
 f	52164	7	51522
 spell	173	8
+f	52172	7	51530
+sample	80
 f	52343	7	51701
 boss	0	3	21240
 spell	174	3
@@ -1270,22 +1522,29 @@ f	52403	7	51761
 boss	0	3	22520
 f	56042	7	55400
 bomb	player=1	bombing=0>1	time=206>1	power=80>60
+sample	60
 f	56800	7	56158
 spell	174	65
 f	56873	7	56231
 bomb	player=1	bombing=0>1	time=788>1	power=60>40
+sample	40
 f	57126	7	56484
 bomb	player=1	bombing=0>1	time=223>1	power=40>20
+sample	20
 f	57448	7	56806
 bomb	player=1	bombing=0>1	time=109>1	power=20>0
+sample	0
 f	57861	7	57219
 boss	0	3	64872
+boss_timeout	0	0
 f	57980	7	57338
 boss	0	-
 spell	174	64
 f	57981	7	57339
 main	0	20144	0.000
 spell	174	0
+f	58552	7	57910
+sample	10
 f	61652	7	61010
 credit_end	1	unknown
 f	61683	7	61010

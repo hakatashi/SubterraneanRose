@@ -8,8 +8,25 @@ Whose plays may be published is described in README.md.
 import json
 import sys
 
-# The lives and the spell cards are not used by the analysis, but by the tests and by people who check it.
-KEEP = {"f", "gap", "rewind", "ecl", "main", "boss", "spell", "lives", "miss", "bomb", "credit", "credit_end", "end"}
+KEEP = {
+    "f",
+    "gap",
+    "rewind",
+    "ecl",
+    "main",
+    "boss",
+    "boss_timeout",
+    "timer",
+    "spell",
+    "lives",
+    "life_pieces",
+    "sample",
+    "miss",
+    "bomb",
+    "credit",
+    "credit_end",
+    "end",
+}
 
 
 def reduce(text):
@@ -20,16 +37,32 @@ def reduce(text):
         "started": "2027-01-01T12:00:00+09:00",
     }
     header.pop("previous", None)
+    power = header["sample"].index("power") + 1
+    header["sample"] = ["power"]
     yield "\t".join([magic, version, json.dumps(header, separators=(",", ":"))])
-    frame = None
+    frame = stage = sample = None
     for line in lines[:-1]:  # What follows the last line feed is unfinished.
-        kind = line.split("\t", 1)[0]
+        columns = line.split("\t")
+        kind = columns[0]
         if kind == "f":
             # The last frame tells how long the stage was.
-            if frame and frame.split("\t")[2] != line.split("\t")[2]:
+            if frame and frame.split("\t")[2] != columns[2]:
                 yield frame
+            if columns[2] != stage:
+                stage, sample = columns[2], None
             frame = line
         elif kind in KEEP:
+            if kind in ("rewind", "gap"):
+                sample = None
+            if kind == "sample":
+                # Only the power, and only when it changed.
+                line = f"sample\t{columns[power]}"
+                if line == sample:
+                    continue
+                sample = line
+            # Only the last moments of an attack tell whether its time ran out.
+            if kind == "timer" and columns[2] != "-" and int(columns[2]) > 10:
+                continue
             if frame:
                 yield frame
                 frame = None

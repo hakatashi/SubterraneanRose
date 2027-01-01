@@ -70,8 +70,19 @@ pub enum Row<'a> {
         slot: usize,
         boss: Boss,
     },
+    /// `None` if the recorder could not read the value. The same applies to the next ones.
+    Lives(Option<i64>),
+    LifePieces(Option<i64>),
+    /// Whether the last attack of the enemy ended because its time was up.
+    BossTimeout(Option<bool>),
+    /// The remaining frames of the attack.
+    Timer(Option<i64>),
+    Spell(Option<Spell>),
+    Sample {
+        power: Option<i64>,
+    },
     Miss(Miss),
-    Bomb,
+    Bomb(Bomb),
     Credit,
     End(&'a str),
     Other,
@@ -84,9 +95,32 @@ pub struct Miss {
     pub lives: Option<i64>,
 }
 
+/// How the game shows a spell card. It keeps the number and the flags after the end.
+#[derive(Clone, Copy)]
+pub struct Spell {
+    pub number: i64,
+    pub active: bool,
+    /// The bonus can still be captured, or was, if the spell card has ended.
+    pub capture: bool,
+    /// The player only has to survive until the time is up.
+    pub endurance: bool,
+}
+
+pub struct Bomb {
+    /// Before and after the bomb.
+    pub power: Option<[i64; 2]>,
+}
+
+/// Which columns a `sample` row has.
+#[derive(Clone, Copy, Default)]
+struct Sample {
+    columns: usize,
+    power: Option<usize>,
+}
+
 pub struct Rows<'a> {
     rest: &'a [u8],
-    sample_columns: usize,
+    sample: Sample,
     ended: bool,
     pub skipped: u32,
 }
@@ -104,7 +138,7 @@ pub fn read(data: &[u8]) -> Result<(Header, Rows<'_>), Error> {
         .ok_or(Error::Invalid)?;
     let mut rows = Rows {
         rest: &data[..=end],
-        sample_columns: 0,
+        sample: Sample::default(),
         ended: false,
         skipped: 0,
     };
@@ -129,7 +163,11 @@ pub fn read(data: &[u8]) -> Result<(Header, Rows<'_>), Error> {
     if !REQUIRED.iter().all(|k| header.contains_key(*k)) {
         return Err(Error::Invalid);
     }
-    rows.sample_columns = header["sample"].as_array().ok_or(Error::Invalid)?.len();
+    let sample = header["sample"].as_array().ok_or(Error::Invalid)?;
+    rows.sample = Sample {
+        columns: sample.len(),
+        power: sample.iter().position(|c| c == "power"),
+    };
     let text = |key: &str| header.get(key).and_then(Value::as_str).map(str::to_owned);
     let number = |key: &str| header[key].as_i64();
     let power = header.get("power").and_then(|p| {
@@ -172,7 +210,7 @@ impl<'a> Iterator for Rows<'a> {
             } else {
                 str::from_utf8(line)
                     .ok()
-                    .and_then(|l| parse(l, self.sample_columns))
+                    .and_then(|l| parse(l, self.sample))
             };
             match row {
                 Some(row) => {
@@ -230,20 +268,41 @@ fn miss(columns: &[&str]) -> Miss {
 }
 
 /// `None` if the row is unreadable.
-fn parse(line: &str, sample_columns: usize) -> Option<Row<'_>> {
+fn parse(line: &str, sample: Sample) -> Option<Row<'_>> {
     let mut columns = line.split('\t');
     let kind = columns.next()?;
-    let mut numbers = |n: usize| {
-        (0..n)
-            .all(|_| columns.next().is_some_and(is_number))
-            .then_some(Row::Other)
+    // `Some(None)` if the recorder could not read the value.
+    let value = |text: Option<&str>| match text?.parse::<i64>() {
+        Ok(v) => Some(Some(v)),
+        Err(_) => text.filter(|t| is_number(t)).map(|_| None),
     };
     match kind {
-        "sample" => numbers(sample_columns),
-        "clock" | "player" | "bombing" | "lives" | "life_pieces" | "bombs" | "bomb_pieces"
-        | "continues" | "keys" | "msg" | "flags" | "mode" => numbers(1),
-        "spell" => numbers(2),
-        "menu" => numbers(3),
+        "sample" => {
+            let mut power = None;
+            for i in 0..sample.columns {
+                let now = value(columns.next())?;
+                if Some(i) == sample.power {
+                    power = now;
+                }
+            }
+            Some(Row::Sample { power })
+        }
+        "lives" => value(columns.next()).map(Row::Lives),
+        "life_pieces" => value(columns.next()).map(Row::LifePieces),
+        "clock" | "player" | "bombing" | "bombs" | "bomb_pieces" | "continues" | "keys" | "msg"
+        | "flags" | "mode" => value(columns.next()).map(|_| Row::Other),
+        "spell" => {
+            let (number, flags) = (value(columns.next())?, value(columns.next())?);
+            Some(Row::Spell(number.zip(flags).map(|(number, flags)| Spell {
+                number,
+                active: flags & 1 != 0,
+                capture: flags & 2 != 0,
+                endurance: flags & 8 != 0,
+            })))
+        }
+        "menu" => (0..3)
+            .all(|_| value(columns.next()).is_some())
+            .then_some(Row::Other),
         "main" => {
             let at = location(columns.next(), columns.next())?;
             is_number(columns.next()?).then_some(Row::Main(at))
@@ -270,7 +329,12 @@ fn parse(line: &str, sample_columns: usize) -> Option<Row<'_>> {
         }
         "boss_hp" | "boss_timeout" | "timer" => {
             integer(columns.next())?;
-            is_number(columns.next()?).then_some(Row::Other)
+            let value = value(columns.next())?;
+            Some(match kind {
+                "boss_timeout" => Row::BossTimeout(value.map(|v| v != 0)),
+                "timer" => Row::Timer(value),
+                _ => Row::Other,
+            })
         }
         "tool" => {
             columns.next()?;
@@ -281,7 +345,12 @@ fn parse(line: &str, sample_columns: usize) -> Option<Row<'_>> {
             let valid = columns.iter().all(|c| c.contains('='));
             valid.then(|| Row::Miss(miss(&columns)))
         }
-        "bomb" => columns.all(|c| c.contains('=')).then_some(Row::Bomb),
+        "bomb" => {
+            let columns: Vec<_> = columns.collect();
+            let valid = columns.iter().all(|c| c.contains('='));
+            let power = || values(&columns, "power").and_then(|(a, b)| Some([a?, b?]));
+            valid.then(|| Row::Bomb(Bomb { power: power() }))
+        }
         "credit" => {
             integer(columns.next())?;
             integer(columns.next()).map(|_| Row::Credit)
