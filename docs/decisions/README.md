@@ -31,3 +31,4 @@
 | [0008](0008-analysis-in-rust.md) | 集計は Worker だけで行うが、TypeScript ではなく Rust(WASM)で書く | 有効 |
 | [0009](0009-unknown-in-analysis.md) | 記録が欠けたら、集計は推測せずに「分からない」とする | 有効 |
 | [0010](0010-windows-runner.md) | Windows PC の専用ランナーは、CI の成果物だけを、SSH で取りに行って動かす | 有効 |
+| [0011](0011-life-piece-losses.md) | ミスで出なかったかけらを、取り逃しに数えない | 有効 |
