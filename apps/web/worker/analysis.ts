@@ -79,7 +79,7 @@ export interface Section extends Counts {
   length: number | null;
   /** captured is null if the run ended before the spell card did, or if it is not known. */
   spell: { number: number; captured: boolean | null } | null;
-  /** null if it has no piece, or if the run ended before the attack did. */
+  /** null if it has no piece, or if the run ended before the attack did, without a miss. */
   life_piece:
     | "got"
     | "missed"

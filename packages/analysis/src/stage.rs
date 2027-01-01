@@ -2,7 +2,7 @@
 
 use crate::life_pieces::{self, LifePiece};
 use crate::log;
-use crate::sections::{Kind, Place, StageTable, Tracker};
+use crate::sections::{self, Kind, Place, StageTable, Tracker};
 use crate::{Bomb, Counts, Miss};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -73,7 +73,7 @@ pub struct Section {
     pub length: Option<i64>,
     /// `None` if it is not a spell card, or if the difficulty is not known.
     pub spell: Option<Spell>,
-    /// `None` if this section has no piece, or if the run ended before the attack did.
+    /// `None` if this section has no piece, or if the run ended before the attack did, without a miss.
     pub life_piece: Option<LifePiece>,
     /// At the beginning of the first visit.
     pub power_start: Option<i64>,
@@ -117,6 +117,8 @@ pub struct StageLog<'a> {
     place: Place,
     settings: Settings,
     record: life_pieces::Record,
+    /// The one that `Tracker::has_started` is about. A stage has at most one.
+    starting_piece: Option<&'a sections::LifePiece>,
     /// By the number of the spell card. `None` while it is active and could still be captured.
     spells: BTreeMap<i64, Option<bool>>,
     /// The last values. `None` if they are not known.
@@ -157,6 +159,10 @@ impl<'a> StageLog<'a> {
             place: Place::default(),
             settings,
             record: life_pieces::Record::default(),
+            starting_piece: table.and_then(|t| {
+                let mut pieces = t.life_pieces.iter();
+                pieces.find(|p| p.appears.is_some() || p.misses_from.is_some())
+            }),
             spells: BTreeMap::new(),
             lives: None,
             pieces: None,
@@ -392,14 +398,14 @@ impl<'a> StageLog<'a> {
             self.sections[s].incomplete = true;
         }
 
-        let appeared = self.table.is_some_and(|t| {
-            let mut enemies = t.life_pieces.iter().filter_map(|p| p.appears);
-            enemies.any(|at| self.tracker.has_passed(t, at))
-        });
+        let started = !self.record.has_started()
+            && self
+                .table
+                .zip(self.starting_piece)
+                .is_some_and(|(t, p)| self.tracker.has_started(t, p));
         // At the very beginning, nothing can happen.
         if !place.waiting {
-            self.record
-                .finish_frame(self.frame, place.section, appeared);
+            self.record.finish_frame(self.frame, place.section, started);
         }
         if self.lives_changes.last().map(|l| (l.1, l.2)) != Some((self.lives, self.pieces)) {
             self.lives_changes

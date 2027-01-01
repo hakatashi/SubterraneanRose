@@ -58,6 +58,9 @@ pub struct LifePiece {
     /// The place in the script of the stage where the enemy that has it appears.
     #[serde(default)]
     pub appears: Option<u32>,
+    /// Misses only count after the boss has come to this file and offset, where a procedure begins.
+    #[serde(default)]
+    pub misses_from: Option<(usize, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -248,8 +251,21 @@ impl Tracker {
         self.damaged = true;
     }
 
+    /// Whether the enemy of this piece is there, or its misses count, if the table says when. Only valid after `update`.
+    pub fn has_started(&self, stage: &StageTable, piece: &LifePiece) -> bool {
+        let in_procedure = |(file, offset): (usize, u32)| {
+            self.bosses.values().any(|boss| {
+                let Boss::At(at) = boss else { return false };
+                let region = self.region(stage, *at);
+                at.file == file && region.is_some_and(|(_, r)| r.at == offset)
+            })
+        };
+        piece.appears.is_some_and(|at| self.has_passed(stage, at))
+            || piece.misses_from.is_some_and(in_procedure)
+    }
+
     /// Whether the script of the stage has executed the instruction at this offset. Only valid after `update`.
-    pub fn has_passed(&self, stage: &StageTable, offset: u32) -> bool {
+    fn has_passed(&self, stage: &StageTable, offset: u32) -> bool {
         let Some(main) = self.main else { return false };
         let (Some((file, now)), Some((_, target))) = (
             self.region(stage, main),

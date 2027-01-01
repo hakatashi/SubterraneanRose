@@ -726,6 +726,54 @@ mod tests {
         }
     }
 
+    /// Nothing else can tell whether the place where misses begin to count is found in a real log.
+    #[test]
+    fn a_miss_before_the_first_attack_of_a_midboss_does_not_matter() {
+        let all = golden();
+        for (name, place, file, offset) in [
+            ("normal-reimu-b", "th11-6-midboss-1", 2, 844),
+            ("extra-marisa-a", "th11-ex-midboss-1", 2, 956),
+        ] {
+            let log = &all.iter().find(|g| g.0 == name).unwrap().1;
+            let truth = result(log.as_bytes());
+            let (stage, [from, to], _) = visits(&truth).into_iter().find(|v| v.2 == place).unwrap();
+            let number = truth["detail"]["stages"][stage]["stage"].to_string();
+            // The frames of the visit, and whether the attack has begun.
+            let (mut inside, mut attacks) = (false, false);
+            let mut seen = [0, 0];
+            let lines: Vec<_> = log.lines().collect();
+            for (i, line) in lines.iter().enumerate() {
+                let c: Vec<_> = line.split('\t').collect();
+                if c[0] == "f" {
+                    let frame: i64 = c[3].parse().unwrap();
+                    inside = c[2] == number && from <= frame && frame <= to;
+                } else if inside && c[0] == "boss" {
+                    attacks |= c[2] == file.to_string() && c[3].parse::<u32>().unwrap() >= offset;
+                }
+                if c[0] != "f" || !inside {
+                    continue;
+                }
+                // Check where the attack begins in the rest of this frame.
+                let next = lines[i + 1..].iter().take_while(|l| !l.starts_with("f\t"));
+                let begins = next.clone().any(|l| {
+                    let c: Vec<_> = l.split('\t').collect();
+                    c[0] == "boss"
+                        && c[2] == file.to_string()
+                        && c[3].parse::<u32>().unwrap() >= offset
+                });
+                let counts = attacks || begins;
+                let mut changed = lines.clone();
+                changed.insert(i + 1, "miss\tlives=3>3");
+                let got = result((changed.join("\n") + "\n").as_bytes());
+                let got = &section(&got["detail"]["stages"][stage], place)["life_piece"];
+                let want = if counts { "missed" } else { "got" };
+                assert_eq!(got, want, "{name}: {line}");
+                seen[usize::from(counts)] += 1;
+            }
+            assert!(seen[0] > 0 && seen[1] > 0, "{name}: {seen:?}");
+        }
+    }
+
     /// The game tells which spell card is active, so this is independent of the positions in the table.
     #[test]
     fn agrees_with_the_spell_cards() {

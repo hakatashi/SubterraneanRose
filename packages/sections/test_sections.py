@@ -105,8 +105,14 @@ class SectionsTest(unittest.TestCase):
                 self.assertEqual(ids, [i for i in order if i in ids])
                 self.assertEqual(len(ids), len(set(ids)))
                 counts.append(len({re.sub(r"(-(reimu|marisa))?-[a-z]+$", "", i) for i in ids}))
+                self.assertLessEqual(sum("appears" in p or "missesFrom" in p for p in pieces), 1)
                 for p in pieces:
-                    self.assertLessEqual(set(p), {"section", "since", "early", "lostAfterTimeout", "appears"})
+                    if "missesFrom" in p:
+                        file, at = p["missesFrom"]
+                        self.assertIn({"at": at, "section": p["section"]}, stage["files"][file]["regions"])
+                    self.assertLessEqual(
+                        set(p), {"section", "since", "early", "lostAfterTimeout", "appears", "missesFrom"}
+                    )
                     self.assertEqual(kinds[p["section"]] == "chapter", "appears" in p)
                     if "since" in p:
                         self.assertIn(kinds[p["since"]], ("intro", "midboss"))

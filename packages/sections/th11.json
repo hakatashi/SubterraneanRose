@@ -141,7 +141,7 @@
    "lifePieces": [
     {"section": "th11-3-midboss-2", "since": "th11-3-midboss-1"},
     {"section": "th11-3-midboss-3"},
-    {"section": "th11-3-boss-1", "since": "th11-3-intro"},
+    {"section": "th11-3-boss-1"},
     {"section": "th11-3-boss-2"},
     {"section": "th11-3-boss-3", "lostAfterTimeout": true},
     {"section": "th11-3-boss-4"},
@@ -267,7 +267,7 @@
     {"section": "th11-4-chapter-7", "early": true, "appears": 46180},
     {"section": "th11-4-midboss-1"},
     {"section": "th11-4-midboss-2"},
-    {"section": "th11-4-boss-1", "since": "th11-4-intro"},
+    {"section": "th11-4-boss-1"},
     {"section": "th11-4-boss-2"},
     {"section": "th11-4-boss-3", "early": true, "lostAfterTimeout": true},
     {"section": "th11-4-boss-4-reimu-a"},
@@ -534,7 +534,7 @@
     {"id": "th11-6-clear", "kind": "clear"}
    ],
    "lifePieces": [
-    {"section": "th11-6-midboss-1"},
+    {"section": "th11-6-midboss-1", "missesFrom": [2, 844]},
     {"section": "th11-6-boss-1", "since": "th11-6-intro"},
     {"section": "th11-6-boss-2"},
     {"section": "th11-6-boss-3"},
@@ -637,7 +637,7 @@
     {"id": "th11-ex-clear", "kind": "clear"}
    ],
    "lifePieces": [
-    {"section": "th11-ex-midboss-1"},
+    {"section": "th11-ex-midboss-1", "missesFrom": [2, 956]},
     {"section": "th11-ex-midboss-2"},
     {"section": "th11-ex-midboss-3"},
     {"section": "th11-ex-boss-1", "since": "th11-ex-intro"},

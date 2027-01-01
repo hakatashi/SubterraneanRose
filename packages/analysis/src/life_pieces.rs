@@ -53,8 +53,8 @@ pub struct Record {
     endurance: Vec<i64>,
     /// After the first frame and until the second one, anything may have happened.
     holes: Vec<[i64; 2]>,
-    /// When the enemy of `sections::LifePiece::appears` came.
-    appeared: Option<i64>,
+    /// When `Tracker::has_started` became true.
+    started: Option<i64>,
     /// The stage began again after a part of it was played.
     repeated: bool,
 
@@ -122,8 +122,12 @@ impl Record {
         };
     }
 
+    pub fn has_started(&self) -> bool {
+        self.started.is_some()
+    }
+
     /// Call this after all others of a frame.
-    pub fn finish_frame(&mut self, frame: i64, section: Option<usize>, appeared: bool) {
+    pub fn finish_frame(&mut self, frame: i64, section: Option<usize>, started: bool) {
         if self.visits.last().is_none_or(|v| v.section != section) {
             self.visits.push(Visit {
                 section,
@@ -133,8 +137,8 @@ impl Record {
             });
         }
         self.timer_before = self.timer;
-        if appeared && self.appeared.is_none() {
-            self.appeared = Some(frame);
+        if started && self.started.is_none() {
+            self.started = Some(frame);
         }
     }
 
@@ -272,9 +276,10 @@ impl Record {
         {
             start = self.visits[before].from;
         }
-        if piece.appears.is_some() {
-            match self.appeared {
+        if piece.appears.is_some() || piece.misses_from.is_some() {
+            match self.started {
                 Some(frame) => start = start.max(frame),
+                // The run ended, or the script left this part out.
                 None if !self.is_hidden(start, end.unwrap_or(i64::MAX)) => {
                     return Expected::Nothing(None);
                 }
@@ -630,7 +635,7 @@ mod tests {
             (vec![2200], vec![2100], Some(Got)),
         ] {
             let got = outcomes(4, &sections, 9000, |r| {
-                r.appeared = Some(1720);
+                r.started = Some(1720);
                 r.misses.clone_from(&misses);
                 r.gains.clone_from(&gains);
             });
@@ -639,6 +644,44 @@ mod tests {
         // The run ended before it came.
         let got = outcomes(4, &sections[..1], 1500, |_| {});
         assert_eq!(got[0].1, None);
+    }
+
+    /// Which misses before the first attack matter depends on the stage.
+    #[test]
+    fn knows_when_misses_begin_to_matter() {
+        for (stage, place, want) in [
+            (1, "1", Missed),
+            (2, "2", Missed),
+            (3, "3", Got),
+            (4, "4", Got),
+            (5, "5", Missed),
+            (6, "6", Missed),
+            (7, "ex", Missed),
+        ] {
+            let ids = ["intro", "boss-1", "boss-2"].map(|s| format!("th11-{place}-{s}"));
+            let sections = [(&*ids[0], 100), (&*ids[1], 200), (&*ids[2], 1000)];
+            for (miss, want) in [(150, want), (200, Missed)] {
+                let got = outcomes(stage, &sections, 9000, |r| {
+                    r.misses = vec![miss];
+                    if want == Got {
+                        r.gains = vec![1100];
+                    }
+                });
+                assert_eq!(got[0].1, Some(want), "stage {stage}, {miss}");
+            }
+        }
+        // These midbosses arrive in the section of their attack.
+        for (stage, place, next) in [(6, "6", "chapter-4"), (7, "ex", "midboss-2")] {
+            let ids = ["midboss-1", next].map(|s| format!("th11-{place}-{s}"));
+            let sections = [(&*ids[0], 100), (&*ids[1], 1000)];
+            for (miss, want) in [(299, Uncollected), (300, Missed)] {
+                let got = outcomes(stage, &sections, 9000, |r| {
+                    r.started = Some(300);
+                    r.misses = vec![miss];
+                });
+                assert_eq!(got[0].1, Some(want), "stage {stage}, {miss}");
+            }
+        }
     }
 
     #[test]
