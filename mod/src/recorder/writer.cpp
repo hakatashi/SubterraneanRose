@@ -133,7 +133,7 @@ void Writer::Begin(const Frame& f) {
             ",\"score_unit\":" + std::to_string(game_.score_unit) + ",\"sample\":" + kSampleColumns + "}\n";
 }
 
-void Writer::Add(const Frame& f, bool may_begin) {
+void Writer::Add(const Frame& f, bool may_begin, const ReplayCopy* replay) {
     // Other runs may have come and gone in the lost frames, so nothing is known about the one before this.
     if (f.missed_end) {
         Finish("unknown");
@@ -143,6 +143,9 @@ void Writer::Add(const Frame& f, bool may_begin) {
         Finish("unknown");
     if (!active_ && f.playing && may_begin)
         Begin(f);
+    // Before the log may end, because whoever sees a finished log has to find the complete replay.
+    if (replay)
+        SaveReplay(*replay);
     if (file_)
         rows_->Add(f, text_);
     if (active_) {
@@ -189,6 +192,8 @@ void Writer::Finish(const char* reason) {
 void Writer::SaveReplay(const ReplayCopy& copy) {
     if (id_.empty() || replay_)
         return;
+    // This takes some time. If the game is closed meanwhile, the log stays without an end, but loses no rows.
+    Flush(true);
     const std::wstring path = folder_ + L"\\" + std::wstring(id_.begin(), id_.end());
     const std::wstring partial = path + L".partial.rpy";
     const std::vector<uint8_t> file = game_.make_replay_file(copy);

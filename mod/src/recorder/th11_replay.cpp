@@ -53,6 +53,7 @@ public:
     explicit Body(ReplayCopy& out) : out_(out) { out.size = 0; }
 
     bool ok() const { return ok_; }
+    void Fail() { ok_ = false; }
     size_t size() const { return out_.size; }
     uint8_t* at(size_t offset) { return out_.body + offset; }
 
@@ -80,9 +81,10 @@ size_t AddInput(Body& body, uintptr_t first, bool add_end) {
     const auto for_each = [&](auto add) {
         int count = 0;
         for (uintptr_t node = first; node && body.ok(); node = g_memory.Pointer(node + 4)) {
-            const uintptr_t block = g_memory.Pointer(node);
-            // Without an address nothing can be read, so this fails.
-            add(++count <= kMaxBlocks ? block : 0);
+            if (++count > kMaxBlocks)  // The list may be a circle.
+                body.Fail();
+            else
+                add(g_memory.Pointer(node));
         }
     };
     for_each([&](uintptr_t block) {

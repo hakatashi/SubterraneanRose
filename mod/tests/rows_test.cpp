@@ -583,6 +583,24 @@ bool EndsWith(const std::string& s, const std::string& end) {
     return s.size() >= end.size() && s.substr(s.size() - end.size()) == end;
 }
 
+// `open` tells if the recorder still writes to it.
+std::string ReadLog(const std::wstring& path, bool& open) {
+    const HANDLE test = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    open = test == INVALID_HANDLE_VALUE;
+    if (!open)
+        CloseHandle(test);
+    const HANDLE file =
+        CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return {};
+    std::string text(1 << 16, '\0');
+    DWORD size = 0;
+    ReadFile(file, text.data(), text.size(), &size, nullptr);
+    CloseHandle(file);
+    text.resize(size);
+    return text;
+}
+
 // How the frames are divided into files.
 void TestWriter() {
     wchar_t temp[MAX_PATH];
@@ -702,12 +720,17 @@ void TestWriter() {
         static ReplayCopy copy;
         copy.finished = false;
         copy.body[0] = 'a';
-        game.make_replay_file = [](const ReplayCopy& c) { return std::vector<uint8_t>{c.body[0]}; };
+        static std::wstring log;
+        static std::string seen;
+        static bool open;
+        game.make_replay_file = [](const ReplayCopy& c) {
+            seen = ReadLog(log, open);
+            return std::vector<uint8_t>{c.body[0]};
+        };
         Writer writer(game, folder, "{}");
-        writer.Add(first);
-        writer.SaveReplay(copy);
+        writer.Add(first, true, &copy);
         copy.body[0] = 'b';
-        writer.SaveReplay(copy);
+        writer.Add(f, true, &copy);
         using Files = std::vector<std::string>;
         // Read without deleting them, because the writer is going to.
         WIN32_FIND_DATAW found;
@@ -716,16 +739,19 @@ void TestWriter() {
         Check(name.size() == 36 + 12 && name.ends_with(L".partial.rpy") && !FindNextFileW(find, &found),
               "a partial replay replaces the one before");
         FindClose(find);
+        log = folder + L"\\" + name.substr(0, 36) + L".log";
         copy.finished = true;
         copy.body[0] = 'c';
-        writer.Add(title);
-        writer.SaveReplay(copy);
+        writer.Add(title, true, &copy);
+        Check(open && EndsWith(ReadLog(log, open), "end\tunknown\n") && !open,
+              "the log is not finished before the complete replay");
+        Check(seen.find("\nlives\t1\n") != std::string::npos, "all rows are written before the replay is made");
+        writer.Add(title, true, &copy);
         Check(TakeFiles(folder, L"*.partial.rpy").empty() && TakeFiles(folder, L"*.rpy") == Files{"c"},
               "the complete replay replaces the partial one, also after the end of the run");
         Frame replay = first;
         replay.replay = true;
-        writer.Add(replay);
-        writer.SaveReplay(copy);
+        writer.Add(replay, true, &copy);
         writer.Finish("exit");
         TakeFiles(folder);
         Check(TakeFiles(folder, L"*.rpy*").empty(), "no replay of a playback, and no temporary file");

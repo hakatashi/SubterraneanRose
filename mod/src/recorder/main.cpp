@@ -104,12 +104,12 @@ void Drain(bool may_begin) {
 #ifdef THROSE_MEASURE
         KeepFrame(*f);
 #endif
-        g_writer->Add(*f, may_begin);
-        const ReplayCopy* const replay = g_replays.Front();
-        if (replay && replay->tick == f->tick) {
-            g_writer->SaveReplay(*replay);
+        const ReplayCopy* replay = g_replays.Front();
+        if (replay && replay->tick != f->tick)
+            replay = nullptr;
+        g_writer->Add(*f, may_begin, replay);
+        if (replay)
             g_replays.Pop();
-        }
         g_ring.Pop();
     }
 }

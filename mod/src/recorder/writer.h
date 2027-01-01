@@ -17,18 +17,18 @@ public:
 
     // With `may_begin` false, frames of a new run are ignored. For the end of the process, where making a file and
     // its random ID could call DLLs that have already been shut down.
-    void Add(const Frame& frame, bool may_begin = true);
+    // `replay` is the copy that was made in this frame, if there is one.
+    void Add(const Frame& frame, bool may_begin = true, const ReplayCopy* replay = nullptr);
     // Hands the rows to Windows, if the last time was long enough ago. What Windows has is not lost if the game
     // crashes.
     void Flush(bool now = false);
-    // Writes the replay of the current run, or of the one that has just ended. Call it after the frame of the copy has
-    // been added.
-    void SaveReplay(const ReplayCopy& copy);
     // Ends the run, if there is one. `reason` is used if nothing better is known.
     void Finish(const char* reason);
 
 private:
     void Begin(const Frame& frame);
+    // Writes the replay of the current run, or of the one that has just ended.
+    void SaveReplay(const ReplayCopy& copy);
     void Close();
     void ForgetContinue();
 
