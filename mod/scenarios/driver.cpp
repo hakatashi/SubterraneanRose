@@ -1,6 +1,6 @@
 // Plays the game automatically. Only for tests; never distributed.
-// It replaces the keyboard and the clock of the game, and follows the steps in the environment variable
-// THROSE_SCENARIO (separated by spaces). They are described in docs/procedures/scenarios-on-wine.md.
+// It replaces the keyboard and the clock of the game, takes away the gamepad, and follows the steps in the environment
+// variable THROSE_SCENARIO (separated by spaces). They are described in docs/procedures/scenarios-on-wine.md.
 //   THROSE_SCENARIO_OUT    folder for driver.log (the steps) and trace.log (the values of the game)
 //   THROSE_SCENARIO_SPEED  how many times faster than real time the game runs
 //   THROSE_SCENARIO_DRAW   1 to draw the screen, which is much slower without a GPU
@@ -30,7 +30,7 @@ constexpr uintptr_t kScore = 0x4a56e4, kPower = 0x4a56e8, kCharacter = 0x4a5710,
 constexpr uintptr_t kGame = 0x4a8e88, kPauseMenu = 0x4a8eb0, kPlayer = 0x4a8eb4, kReplay = 0x4a8eb8,
                     kScoreFile = 0x4a8ebc, kTitleMenu = 0x4a8ecc, kBomb = 0x4a8d64;
 constexpr uint16_t kSeed = 0x1234;
-constexpr uint32_t kUseDirectInput = 0x400;  // In kFlags.
+constexpr uint32_t kUseDirectInput = 0x400, kUseDirectInputPad = 0x800;  // In kFlags.
 
 template <typename T = int32_t>
 T Get(uintptr_t at) {
@@ -434,8 +434,11 @@ BOOL WINAPI OnGetKeyboardState(PBYTE keys) {
 // the focus nor the settings of the user. The clock is read for every frame, so this is called often enough.
 void KeepReadingKeyboard() {
     *reinterpret_cast<volatile int32_t*>(kActive) = 1;
-    *reinterpret_cast<volatile uint32_t*>(kFlags) = Get<uint32_t>(kFlags) & ~kUseDirectInput;
+    *reinterpret_cast<volatile uint32_t*>(kFlags) = Get<uint32_t>(kFlags) & ~(kUseDirectInput | kUseDirectInputPad);
 }
+
+// A person at the PC may use a gamepad, which the game reads even in the background.
+MMRESULT WINAPI OnJoyGetPosEx(UINT, LPJOYINFOEX) { return JOYERR_UNPLUGGED; }
 
 BOOL WINAPI OnQueryPerformanceCounter(LARGE_INTEGER* out) {
     KeepReadingKeyboard();
@@ -531,7 +534,8 @@ bool Start() {
     const auto counter = Find<decltype(g_queryPerformanceCounter)>("QueryPerformanceCounter");
     const auto time = Find<decltype(g_timeGetTime)>("timeGetTime");
     const auto keyboard = Find<decltype(g_getKeyboardState)>("GetKeyboardState");
-    if (!counter || !time || !keyboard)
+    const auto pad = Find<decltype(&joyGetPosEx)>("joyGetPosEx");
+    if (!counter || !time || !keyboard || !pad)
         return false;
     // The game may be running already, so everything that the new functions use has to be ready before they are.
     // Other tools may have replaced a function too. Theirs is called then.
@@ -545,6 +549,7 @@ bool Start() {
     Replace(counter, &OnQueryPerformanceCounter);
     Replace(time, &OnTimeGetTime);
     Replace(keyboard, &OnGetKeyboardState);
+    Replace(pad, &OnJoyGetPosEx);
     return true;
 }
 }  // namespace
