@@ -30,3 +30,4 @@
 | [0007](0007-run-boundaries.md) | ランの終わりは、メニューで決めた項目と、面を離れたことの両方で判定する | 有効 |
 | [0008](0008-analysis-in-rust.md) | 集計は Worker だけで行うが、TypeScript ではなく Rust(WASM)で書く | 有効 |
 | [0009](0009-unknown-in-analysis.md) | 記録が欠けたら、集計は推測せずに「分からない」とする | 有効 |
+| [0010](0010-windows-runner.md) | Windows PC の専用ランナーは、CI の成果物だけを、SSH で取りに行って動かす | 有効 |

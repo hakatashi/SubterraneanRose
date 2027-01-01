@@ -29,7 +29,7 @@ pnpm typecheck   # ウェブの型の検査
 pnpm format      # 全言語のコードを整形し、linter にかける。--check を付けると書き換えない。uv が要る
 ```
 
-1つだけ実行するには、`pnpm --filter @subrose/web test` のように指定する(ほかは `@subrose/sender`、`@subrose/mod`、`@subrose/sections`、`@subrose/analysis`、`@subrose/event-format`)。`cargo test` や `make -C mod test` でもよい。
+1つだけ実行するには、`pnpm --filter @subrose/web test` のように指定する(ほかは `@subrose/sender`、`@subrose/runner`、`@subrose/mod`、`@subrose/sections`、`@subrose/analysis`、`@subrose/event-format`)。`cargo test` や `make -C mod test` でもよい。
 MOD のビルドには mingw-w64、テストには Wine が要る。ウェブのビルドとテストは、集計の WASM を作るので Rust も要る。
 
 Node.js と pnpm のバージョンは `.tool-versions` にあり、`asdf install` で入る。pnpm を更新するときは、`package.json` の `packageManager` も合わせる。

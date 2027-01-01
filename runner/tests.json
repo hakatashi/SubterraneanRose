@@ -1,0 +1,43 @@
+{
+  "proxy": {
+    "route": "proxy",
+    "thprac": false,
+    "steps": "start until:1:600 snapshot over:title close",
+    "runs": ["full gameover title"],
+    "default": true
+  },
+  "thcrap": {
+    "route": "thcrap",
+    "thprac": false,
+    "steps": "start until:1:600 snapshot over:title close",
+    "runs": ["full gameover title"],
+    "default": true
+  },
+  "proxy-thprac": {
+    "route": "proxy",
+    "thprac": true,
+    "steps": "start until:1:600 snapshot over:title close",
+    "runs": ["full gameover title"],
+    "default": true
+  },
+  "thcrap-thprac": {
+    "route": "thcrap",
+    "thprac": true,
+    "steps": "start until:1:600 snapshot over:title close",
+    "runs": ["full gameover title"],
+    "default": true
+  },
+  "continue": {
+    "route": "proxy",
+    "thprac": false,
+    "steps": "start over:continue until:1:600 snapshot pause:title close",
+    "runs": ["full gameover continue", "full title title"]
+  },
+  "broken": {
+    "route": "proxy",
+    "thprac": false,
+    "broken": true,
+    "steps": "start until:1:300 snapshot pause:title close",
+    "runs": []
+  }
+}
