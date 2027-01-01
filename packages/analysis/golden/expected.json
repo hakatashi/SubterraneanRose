@@ -1,6 +1,6 @@
 {
   "extra-marisa-c": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "unknown", "misses": 4, "bombs": 22, "lost_bombs": {"known": 5, "unknown_misses": 0}, "frames": [643, 61752], "previous": null},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "unknown", "misses": 4, "bombs": 22, "lost_bombs": {"known": 5, "unknown_misses": 0}, "frames": [643, 61752], "previous": null, "game": "th11", "difficulty": 4, "character": 1, "shot": 2, "category": "th11.extra.marisa-c", "started": "2027-01-01T12:00:00+09:00"},
     "misses": [
       [12541, "th11-ex-chapter-7", 41, 1, 2],
       [34645, "th11-ex-boss-12", 10, 2, 0],
@@ -44,7 +44,7 @@
     ]
   },
   "hard-marisa-a": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "gameover", "misses": 6, "bombs": 6, "lost_bombs": {"known": 29, "unknown_misses": 0}, "frames": [543, 34917], "previous": null},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "gameover", "misses": 6, "bombs": 6, "lost_bombs": {"known": 29, "unknown_misses": 0}, "frames": [543, 34917], "previous": null, "game": "th11", "difficulty": 2, "character": 1, "shot": 0, "category": "th11.hard.marisa-a", "started": "2027-01-01T12:00:00+09:00"},
     "misses": [
       [7835, "th11-2-boss-3", 96, 3, 3],
       [2398, "th11-3-midboss-1", 96, 2, 4],
@@ -97,7 +97,7 @@
     ]
   },
   "hard-marisa-c": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "gameover", "misses": 9, "bombs": 48, "lost_bombs": {"known": 2, "unknown_misses": 0}, "frames": [566, 89511], "previous": null},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "replay", "credits": 1, "end": "gameover", "misses": 9, "bombs": 48, "lost_bombs": {"known": 2, "unknown_misses": 0}, "frames": [566, 89511], "previous": null, "game": "th11", "difficulty": 2, "character": 1, "shot": 2, "category": "th11.hard.marisa-c", "started": "2027-01-01T12:00:00+09:00"},
     "misses": [
       [5792, "th11-4-chapter-5", 13, 5, 0],
       [13564, "th11-4-boss-4-marisa-c", 7, 5, 0],
@@ -193,7 +193,7 @@
     ]
   },
   "stage4-marisa-a": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [659, 24143], "previous": null},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [659, 24143], "previous": null, "game": "th11", "difficulty": 1, "character": 1, "shot": 0, "category": "th11.normal.marisa-a", "started": "2027-01-01T12:00:00+09:00"},
     "misses": [],
     "bombs": {},
     "not_passed": [],
@@ -219,7 +219,7 @@
     ]
   },
   "stage4-marisa-b": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [675, 26159], "previous": null},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [675, 26159], "previous": null, "game": "th11", "difficulty": 1, "character": 1, "shot": 1, "category": "th11.normal.marisa-b", "started": "2027-01-01T12:00:00+09:00"},
     "misses": [],
     "bombs": {},
     "not_passed": [],
@@ -245,7 +245,7 @@
     ]
   },
   "stage4-reimu-b": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [656, 25540], "previous": null},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [656, 25540], "previous": null, "game": "th11", "difficulty": 1, "character": 0, "shot": 1, "category": "th11.normal.reimu-b", "started": "2027-01-01T12:00:00+09:00"},
     "misses": [],
     "bombs": {},
     "not_passed": [],
@@ -271,7 +271,7 @@
     ]
   },
   "stage4-reimu-c": {
-    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [661, 33945], "previous": null},
+    "summary": {"skipped": 0, "gaps": 0, "kind": "practice", "credits": 1, "end": "clear", "misses": 0, "bombs": 0, "lost_bombs": {"known": 0, "unknown_misses": 0}, "frames": [661, 33945], "previous": null, "game": "th11", "difficulty": 1, "character": 0, "shot": 2, "category": "th11.normal.reimu-c", "started": "2027-01-01T12:00:00+09:00"},
     "misses": [],
     "bombs": {},
     "not_passed": ["th11-4-chapter-4"],

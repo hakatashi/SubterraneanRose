@@ -25,6 +25,12 @@ const expected: Analysis = {
     end: "gameover",
     frames: [600, 5100],
     previous: null,
+    game: "th11",
+    difficulty: 1,
+    character: 0,
+    shot: 0,
+    category: "th11.normal.reimu-a",
+    started: "2027-01-01T12:00:00+09:00",
   },
   detail: {
     sections_version: 1,

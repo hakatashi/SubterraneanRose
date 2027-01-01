@@ -1,5 +1,5 @@
 /** Must be the same as VERSION in packages/analysis. test/analysis.test.ts compares them. */
-export const ANALYSIS_VERSION = 1;
+export const ANALYSIS_VERSION = 2;
 
 /** What packages/analysis returns. The structs there explain the values. test/analysis.test.ts compares them. */
 export type Analysis = { version: number } & (
@@ -22,6 +22,12 @@ export interface Summary extends Counts {
   end: string | null;
   frames: [number, number] | null;
   previous: string | null;
+  game: string | null;
+  difficulty: number | null;
+  character: number | null;
+  shot: number | null;
+  category: string | null;
+  started: string | null;
 }
 
 export interface Detail {

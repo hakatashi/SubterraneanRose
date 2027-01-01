@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { beforeEach, expect, test, vi } from "vitest";
 import { type Api, findRuns, requeue } from "../scripts/requeue-runs.ts";
 import { ANALYSIS_VERSION } from "../worker/analysis.ts";
@@ -713,4 +713,212 @@ test("the list has the latest runs first, and older ones on request", async () =
   expect(ids).toEqual(
     Array.from({ length: total }, (_, i) => `run-${String(total - 1 - i).padStart(3, "0")}`),
   );
+});
+
+/** A log with other values in its header. */
+const sampleWith = (name: string, header: Record<string, unknown>) => {
+  const [first, ...rows] = gunzipSync(sample(name)).toString().split("\n");
+  const [magic, version, json] = first!.split("\t");
+  const changed = JSON.stringify({ ...JSON.parse(json!), ...header });
+  return gzipSync([[magic, version, changed].join("\t"), ...rows].join("\n"));
+};
+const clientId = (n: number) => `01941f29-7c00-7000-8000-${String(n).padStart(12, "0")}`;
+/** Sends and analyzes runs, and returns their public IDs. */
+const play = async (headers: Record<string, unknown>[], user = "allowed") => {
+  const ids: string[] = [];
+  for (const [i, header] of headers.entries()) {
+    const log = sampleWith("gameover-continue.log", header);
+    const res = await send(log, { user, id: clientId(i + 1) });
+    ids.push(((await res.json()) as { id: string }).id);
+  }
+  await work();
+  return ids;
+};
+const change = async (method: "POST" | "PUT", path: string, goal: unknown, user = "allowed") => {
+  const res = await app.request(
+    `${ORIGIN}/api/categories/${path}`,
+    { method, headers: { cookie: user, origin: ORIGIN }, body: JSON.stringify({ goal }) },
+    env,
+  );
+  return res.ok ? ((await res.json()) as Record<string, any>).challenges : res.status;
+};
+const REIMU_A = "th11.normal.reimu-a";
+const MARISA_C = "th11.hard.marisa-c";
+const marisaC = { difficulty: 2, character: 1, shot: 2 };
+
+test("runs are assigned to categories, and never by a guess", async () => {
+  const [first, , latest, unknown, undated] = await play([
+    { started: "2027-01-01T12:00:00+09:00" },
+    { ...marisaC, started: "2027-01-03T00:00:00+09:00" },
+    // Later than the first one, although its local time is earlier.
+    { kind: "continued", started: "2027-01-01T11:00:00+00:00" },
+    { game: "th99", started: "2027-01-04T00:00:00+09:00" },
+    { kind: "practice", started: "yesterday" },
+  ]);
+  const clear = [{ goal: ["clear"], selected: true }];
+  expect(await page("/api/categories")).toEqual({
+    categories: [
+      {
+        id: MARISA_C,
+        runs: [{ kind: "full", count: 1 }],
+        lastStartedAt: "2027-01-02T15:00:00.000Z",
+        challenges: clear,
+      },
+      {
+        id: REIMU_A,
+        runs: [
+          { kind: "continued", count: 1 },
+          { kind: "full", count: 1 },
+          { kind: "practice", count: 1 },
+        ],
+        lastStartedAt: "2027-01-01T11:00:00.000Z",
+        challenges: clear,
+      },
+    ],
+  });
+  const list = await page(`/api/categories/${REIMU_A}/runs`);
+  expect(list).toMatchObject({
+    runs: [
+      { id: latest, summary: { kind: "continued" } },
+      { id: first, summary: { kind: "full" } },
+      { id: undated, summary: { kind: "practice" } },
+    ],
+    more: false,
+  });
+  expect(JSON.stringify(list)).not.toContain(clientId(1));
+  expect(await page(`/api/runs/${unknown}`)).toMatchObject({
+    status: "done",
+    summary: { game: "th99", category: null },
+  });
+});
+
+test("the runs of a category are listed in parts, also those without a date", async () => {
+  const total = RUNS_PER_PAGE * 2 + 5;
+  for (let i = 0; i < total; i++) {
+    const n = String(i).padStart(3, "0");
+    const at =
+      i < RUNS_PER_PAGE + 10 ? null : `2027-01-01T00:00:${String(i >> 2).padStart(2, "0")}.000Z`;
+    db.prepare(
+      `insert into "run" ("id", "userId", "clientRunId", "status", "category", "startedAt", "createdAt", "updatedAt")
+       values (?, 'allowed', ?, 'done', ?, ?, '', '')`,
+    ).run(`run-${n}`, n, i === 7 ? MARISA_C : REIMU_A, at);
+  }
+  const ids: string[] = [];
+  let more = true;
+  while (more) {
+    const query = ids.length ? `?before=${ids.at(-1)}` : "";
+    const part = (await page(`/api/categories/${REIMU_A}/runs${query}`)) as Record<string, any>;
+    ids.push(...part.runs.map((r: { id: string }) => r.id));
+    more = part.more;
+  }
+  const all = Array.from(
+    { length: total },
+    (_, i) => `run-${String(total - 1 - i).padStart(3, "0")}`,
+  );
+  expect(ids).toEqual(all.filter((id) => id !== "run-007"));
+});
+
+test("challenges can be added to a category, and one of them is selected", async () => {
+  await play([{}, marisaC]);
+  const challenges = `${REIMU_A}/challenges`;
+  const selected = `${REIMU_A}/selected-challenge`;
+  const clear = (now: boolean) => ({ goal: ["clear"], selected: now });
+  const nmnb = (now: boolean) => ({ goal: ["clear", "no_bomb", "no_miss"], selected: now });
+  const nb = (now: boolean) => ({ goal: ["clear", "no_bomb"], selected: now });
+
+  expect(await change("PUT", selected, ["clear", "no_bomb"])).toBe(404);
+  // The order and repetitions do not matter, and adding one again changes nothing.
+  expect(await change("POST", challenges, ["no_miss", "clear", "no_bomb"])).toEqual([
+    clear(true),
+    nmnb(false),
+  ]);
+  expect(await change("PUT", selected, ["clear", "no_bomb", "no_miss"])).toEqual([
+    clear(false),
+    nmnb(true),
+  ]);
+  db.exec(`update "challenge" set "createdAt" = '2026-01-01'`);
+  const again = ["clear", "no_bomb", "no_miss", "no_miss"];
+  expect(await change("POST", challenges, again)).toEqual([clear(false), nmnb(true)]);
+  expect(await change("POST", challenges, ["clear"])).toEqual([clear(false), nmnb(true)]);
+  await change("POST", challenges, ["clear", "no_bomb"]);
+  expect(await change("PUT", selected, ["no_bomb", "clear"])).toEqual([
+    clear(false),
+    nmnb(false),
+    nb(true),
+  ]);
+  // One that does not exist must not take the selection away.
+  expect(await change("PUT", selected, ["clear", "no_miss"])).toBe(404);
+  expect((await page("/api/categories")) as object).toMatchObject({
+    categories: expect.arrayContaining([
+      expect.objectContaining({ id: REIMU_A, challenges: [clear(false), nmnb(false), nb(true)] }),
+      expect.objectContaining({ id: MARISA_C, challenges: [clear(true)] }),
+    ]),
+  });
+  expect(await change("PUT", selected, ["clear"])).toEqual([clear(true), nmnb(false), nb(false)]);
+
+  for (const goal of [undefined, null, "clear", [], ["no_miss"], ["clear", "x"], ["clear", 1]]) {
+    expect(await change("POST", challenges, goal)).toBe(400);
+  }
+  // Not played, or not a category at all.
+  for (const category of ["th11.easy.reimu-a", "x"]) {
+    expect(await change("POST", `${category}/challenges`, ["clear"])).toBe(404);
+    expect(await change("PUT", `${category}/selected-challenge`, ["clear"])).toBe(404);
+  }
+});
+
+test("nobody can see or change the categories and challenges of another person", async () => {
+  const [id] = await play([marisaC, { ...marisaC, started: "2026-01-01T00:00:00Z" }]);
+  const goal = ["clear", "no_miss"];
+  await change("POST", `${MARISA_C}/challenges`, goal);
+  await change("PUT", `${MARISA_C}/selected-challenge`, goal);
+  const before = await page("/api/categories");
+
+  expect(await page("/api/categories", "second")).toEqual({ categories: [] });
+  const none = { runs: [], more: false };
+  expect(await page(`/api/categories/${MARISA_C}/runs`, "second")).toEqual(none);
+  expect(await change("POST", `${MARISA_C}/challenges`, goal, "second")).toBe(404);
+  // After playing it too, there is still nothing to see of the other person.
+  const [own] = await play([{ ...marisaC, started: "2020-01-01T00:00:00Z" }], "second");
+  expect(await page(`/api/categories/${MARISA_C}/runs`, "second")).toMatchObject({
+    runs: [{ id: own }],
+  });
+  expect(await page(`/api/categories/${MARISA_C}/runs?before=${id}`, "second")).toEqual(none);
+  expect(await change("PUT", `${MARISA_C}/selected-challenge`, goal, "second")).toBe(404);
+  const clear = [{ goal: ["clear"], selected: true }];
+  expect(await change("PUT", `${MARISA_C}/selected-challenge`, ["clear"], "second")).toEqual(clear);
+  await change("POST", `${MARISA_C}/challenges`, ["clear", "no_bomb"], "second");
+  await change("PUT", `${MARISA_C}/selected-challenge`, ["clear", "no_bomb"], "second");
+  expect(await page("/api/categories")).toEqual(before);
+
+  for (const [user, status] of [
+    ["", 401],
+    ["stranger", 403],
+  ] as const) {
+    expect(await page("/api/categories", user)).toBe(status);
+    expect(await page(`/api/categories/${MARISA_C}/runs`, user)).toBe(status);
+    expect(await change("POST", `${MARISA_C}/challenges`, goal, user)).toBe(status);
+    expect(await change("PUT", `${MARISA_C}/selected-challenge`, goal, user)).toBe(status);
+  }
+  const foreign = await app.request(
+    `${ORIGIN}/api/categories/${MARISA_C}/challenges`,
+    { method: "POST", headers: { cookie: "allowed" }, body: JSON.stringify({ goal }) },
+    env,
+  );
+  expect(foreign.status).toBe(403);
+});
+
+test("a run from before there were categories gets one when it is analyzed again", async () => {
+  const [id] = await play([marisaC]);
+  // What version 1 left behind.
+  db.exec(
+    `update "run" set "analysisVersion" = 1, "updatedAt" = '2026-01-01', "category" = null, "kind" = null, "startedAt" = null,
+     "summary" = json_remove("summary", '$.category', '$.started')`,
+  );
+  expect(await page("/api/categories")).toEqual({ categories: [] });
+  await page(`/api/runs/${id}`);
+  await work();
+  expect(await page("/api/categories")).toMatchObject({
+    categories: [{ id: MARISA_C, lastStartedAt: "2027-01-01T03:00:00.000Z" }],
+  });
+  expect(notices).toHaveLength(1);
 });
