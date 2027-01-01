@@ -11,7 +11,8 @@ The files are event logs (packages/event-format), or the trace.log of the driver
 What cannot be equal is left out: IDs, dates, real time, and the number of drawn frames.
 With --replay, menus and the way the run ended are left out too, and also the last frame, because the game
 takes the end of the input for a bomb (docs/design.md, section 11). The PIV may differ by less than 1000,
-which a replay cuts off at the start of a stage.
+which a replay cuts off at the start of a stage. If it does, the score may differ too, by less than 1 in 5000,
+because it is computed from the PIV.
 """
 
 import argparse
@@ -22,8 +23,17 @@ NOT_REPRODUCIBLE = {"clock"}
 NOT_IN_REPLAY = {"menu", "mode", "flags", "choice", "credit", "credit_end", "end", "tool"}
 HEADER_NOT_REPRODUCIBLE = {"run", "previous", "started"}
 HEADER_IN_REPLAY = {"game", "exe", "mod", "difficulty", "character", "shot", "power", "score_unit", "sample"}
-MAX_REPLAY_TAIL = 180  # The game keeps recording for about 120 frames while the menu after a clear is open.
-SAMPLED = {"f", "sample", "boss_hp", "timer", "keys"}  # All that may be in that tail. A miss must never be ignored.
+# The playback ends with the clear. The play goes on for about 120 frames while the menu is open, or for about 260 until
+# the ending.
+MAX_REPLAY_TAIL = 300
+SAMPLED = {
+    "f",
+    "sample",
+    "boss_hp",
+    "timer",
+    "keys",
+    "main",
+}  # All that may be in that tail. A miss must never be ignored.
 MAX_PARTIAL_TAIL = 720  # The recorder saves the replay every 600 frames, and its log may be a second behind.
 MAX_LOST_TAIL = 120  # The recorder writes to the file about once a second.
 MAX_SHOWN = 10
@@ -52,12 +62,19 @@ def close_enough(a, b, sample):
     """Compare two rows of a play and its replay."""
     if a == b:
         return True
-    if a[0] != "sample" or b[0] != "sample" or len(a) != len(b) or "piv" not in sample:
+    if a[0] != "sample" or b[0] != "sample" or len(a) != len(b) or len(a) > len(sample) + 1:
         return False
-    i = sample.index("piv") + 1
-    if i >= len(a) or "-" in (a[i], b[i]):
+    a, b = dict(zip(sample, a[1:])), dict(zip(sample, b[1:]))
+    piv_a, piv_b, score_a, score_b = a.pop("piv", "-"), b.pop("piv", "-"), a.pop("score", "-"), b.pop("score", "-")
+    if "-" in (piv_a, piv_b) or a != b or not 0 <= float(piv_a) - float(piv_b) < 1000:
         return False
-    return a[:i] + a[i + 1 :] == b[:i] + b[i + 1 :] and 0 <= float(a[i]) - float(b[i]) < 1000
+    if score_a == score_b:
+        return True
+    return (
+        piv_a != piv_b
+        and "-" not in (score_a, score_b)
+        and 0 <= float(score_a) - float(score_b) < float(score_a) / 5000
+    )
 
 
 def compare(a, b, mode="same"):
@@ -75,6 +92,8 @@ def compare(a, b, mode="same"):
     ]
     skip = NOT_REPRODUCIBLE | (NOT_IN_REPLAY if mode == "replay" else set())
 
+    left_out = []
+
     def select(rows):
         rows = [r for r in rows if r[1][0] not in skip]
         # A frame in which only skipped rows were written does not count.
@@ -83,6 +102,7 @@ def compare(a, b, mode="same"):
             end = len(rows)
             while end and rows[end - 1][0] == rows[-1][0]:
                 end -= 1
+            left_out.extend(rows[end:])
             rows = rows[:end]
         return rows
 
@@ -112,9 +132,11 @@ def compare(a, b, mode="same"):
             found.append(f"different ends: {len(a)} rows until {end_a} / {len(b)} rows until {end_b}")
         elif mode == "replay" and not partial:
             rest = max(a, b, key=len)[min(len(a), len(b)) :]
-            found += [f"only in one record: {at} {' '.join(row)}" for at, row in rest if row[0] not in SAMPLED][
-                :MAX_SHOWN
-            ]
+            found += [
+                f"only in one record: {at} {' '.join(row)}"
+                for at, row in rest
+                if row[0] not in SAMPLED and (at, row) not in left_out
+            ][:MAX_SHOWN]
     return found
 
 

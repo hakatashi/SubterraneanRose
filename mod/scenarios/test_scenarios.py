@@ -68,6 +68,16 @@ class CompareTest(unittest.TestCase):
         self.assertTrue(compare(log(*PLAY), log(*replay)))
         self.assertTrue(compare(log(*PLAY), log(*[r.replace("5049660", "5040000") for r in PLAY]), "replay"))
 
+    def test_score_of_a_replay_depends_on_the_piv(self):
+        def one(score, piv):
+            return log("f 10 1 1", "lives 2", f"sample {score} {piv}", "f 19 1 10", "lives 2", "f 20 1 11")
+
+        play = one(4710160, 6160300)
+        self.assertEqual(compare(play, one(4709849, 6159520), "replay"), [])
+        for score, piv in ((4709849, 6160300), (4709000, 6159520), (4710161, 6159520)):
+            with self.subTest(score=score, piv=piv):
+                self.assertTrue(compare(play, one(score, piv), "replay"))
+
     def test_replay_must_reach_the_end(self):
         rest = ["f 900 1 900", "lives 1", "f 901 1 901", "lives 0"]
         self.assertTrue(compare(log(*PLAY, *rest), log(*PLAY, kind="replay"), "replay"))
@@ -84,6 +94,12 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(compare(log(*play), log(*play[:7], kind="replay"), "replay"), [])
         play[5:5] = ["f 29 1 19", "lives 1"]
         self.assertTrue(compare(log(*play), log(*play[:7], kind="replay"), "replay"))
+
+    def test_last_frame_of_a_replay(self):
+        start = [*PLAY[:5], "f 30 1 20", "sample 5 5049660", "f 31 1 21"]
+        play = log(*start, "msg 0", "f 40 1 30", "sample 5 5049660", "f 41 1 31", "x 1")
+        self.assertEqual(compare(play, log(*start, "msg 0", kind="replay"), "replay"), [])
+        self.assertTrue(compare(play, log(*start, "x 0", kind="replay"), "replay"))
 
     def test_not_a_log(self):
         with self.assertRaises(ValueError):
