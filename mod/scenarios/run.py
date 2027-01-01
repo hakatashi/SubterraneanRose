@@ -316,19 +316,18 @@ def run_turn(config, build, folder, sessions, options, slots, replay=None):
     return [], notes
 
 
-def play_back(config, build, folder, number, session, options, slots):
-    """Play a replay that the recorder has saved in the first session of a scenario, and compare the records."""
-    log = records(folder / "1" / "1")[1 + number]
+def play_back(config, build, played, turn, number, session, options, slots):
+    """Play a replay that the recorder has saved in the folder of a session, and compare the records."""
+    log = records(played)[1 + number]
     path, complete = auto_replay(log)
-    turn = folder / f"playback-{number}"
     replay = turn / "replay"
     replay.mkdir(parents=True)
     shutil.copy(path, replay / "th11_01.rpy")
     problems, notes = run_turn(config, build, turn, [session], options, slots, replay)
     if not problems:
-        played = records(turn / "1")[1]
-        found = compare(log.read_bytes(), played.read_bytes(), "replay" if complete else "partial")
-        problems = [f"{path} and its playback {played}: {d}" for d in found]
+        playback = records(turn / "1")[1]
+        found = compare(log.read_bytes(), playback.read_bytes(), "replay" if complete else "partial")
+        problems = [f"{path} and its playback {playback}: {d}" for d in found]
     return problems, notes
 
 
@@ -351,7 +350,8 @@ def run_scenario(config, build, folder, options, slots):
                 problems += compare_sessions(turn / "1", turn / "2", "replay")
     if not problems:
         for number, steps, expected_run in PLAYBACKS.get(folder.name, []):
-            found, more = play_back(config, build, folder, number, (steps, [expected_run]), options, slots)
+            turn = folder / f"playback-{number}"
+            found, more = play_back(config, build, first / "1", turn, number, (steps, [expected_run]), options, slots)
             problems += found
             notes += more
     return problems, notes, time.time() - begun

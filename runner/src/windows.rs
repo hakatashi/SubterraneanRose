@@ -16,6 +16,9 @@ use windows_sys::Win32::Security::{
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 use windows_sys::Win32::System::JobObjects::*;
+use windows_sys::Win32::System::Power::{
+    ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+};
 use windows_sys::Win32::System::Threading::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey, VK_END,
@@ -335,6 +338,33 @@ pub fn approve(title: &str, text: &str, wait: Duration) -> bool {
             unsafe { EnumThreadWindows(thread, Some(close), 0) };
             false
         }
+    }
+}
+
+/// Nobody touches the PC during a long test, so Windows would turn off the display and sleep. Only for the thread that
+/// makes this, until it is dropped.
+pub struct Awake;
+
+impl Awake {
+    pub fn new() -> Self {
+        // SAFETY: Takes no pointers. If it fails, the PC behaves as usual.
+        unsafe {
+            SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)
+        };
+        Self
+    }
+}
+
+impl Default for Awake {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        // SAFETY: Takes no pointers.
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
     }
 }
 

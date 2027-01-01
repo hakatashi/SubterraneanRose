@@ -39,5 +39,28 @@
     "broken": true,
     "steps": "start until:1:300 snapshot pause:title close",
     "runs": []
+  },
+  "crash": {
+    "route": "proxy",
+    "thprac": false,
+    "steps": "start until:1:900 snapshot crash",
+    "runs": ["full - -"],
+    "playback": ["replay replay-end close"]
+  },
+  "extra": {
+    "route": "proxy",
+    "thprac": false,
+    "steps": "god extra until:7:600 snapshot clear:save clear:title close",
+    "minutes": 40,
+    "runs": ["full clear title"],
+    "playback": ["god replay replay-end close"]
+  },
+  "clear": {
+    "route": "proxy",
+    "thprac": false,
+    "steps": "god start until:1:600 snapshot ending title:save close",
+    "minutes": 80,
+    "runs": ["full clear -"],
+    "playback": ["god replay replay-end close"]
   }
 }

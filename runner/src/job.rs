@@ -6,6 +6,8 @@ use serde_json::Value;
 pub const TESTS: &str = "tests.json";
 /// All names have to fit in the question to the person at the PC.
 const MOST_TESTS: usize = 20;
+/// Without "minutes" in tests.json.
+const MINUTES: u64 = 10;
 /// The folder with the build, next to those of the tests.
 pub const BUILD: &str = "build";
 
@@ -17,6 +19,8 @@ pub struct Test {
     /// The recorder is damaged on purpose, to see that the test fails.
     pub broken: bool,
     pub steps: String,
+    /// How long the automatic play may take.
+    pub minutes: u64,
 }
 
 #[derive(Debug, PartialEq)]
@@ -75,8 +79,10 @@ pub fn find_tests(text: &str, names: &[String]) -> Result<Vec<Test>, String> {
                 .get(name)
                 .and_then(Value::as_object)
                 .ok_or_else(|| bad("not in this build"))?;
-            // The last two are only for the other machine.
-            let known = ["route", "thprac", "broken", "steps", "runs", "default"];
+            // The last three are only for the other machine.
+            let known = [
+                "route", "thprac", "broken", "steps", "minutes", "runs", "default", "playback",
+            ];
             if let Some(key) = test.keys().find(|k| !known.contains(&k.as_str())) {
                 return Err(bad(&format!("this runner does not know \"{key}\"")));
             }
@@ -99,6 +105,14 @@ pub fn find_tests(text: &str, names: &[String]) -> Result<Vec<Test>, String> {
                     .filter(|s| !s.is_empty() && !s.contains('\0'))
                     .ok_or_else(|| bad("steps"))?
                     .to_owned(),
+                minutes: match test.get("minutes") {
+                    None => MINUTES,
+                    // A mistake must not become a test that never ends.
+                    Some(value) => value
+                        .as_u64()
+                        .filter(|m| (1..=24 * 60).contains(m))
+                        .ok_or_else(|| bad("minutes"))?,
+                },
             })
         })
         .collect()
@@ -146,8 +160,11 @@ mod tests {
         let names: Vec<String> = all.as_object().unwrap().keys().cloned().collect();
         for test in find_tests(ALL, &names).unwrap() {
             assert!(is_name(&test.name) && test.name != BUILD, "{}", test.name);
-            assert!(test.steps.ends_with(" close"), "{}", test.name);
+            let last = test.steps.split(' ').next_back();
+            assert!(matches!(last, Some("close" | "crash")), "{}", test.name);
         }
+        let tests = find_tests(ALL, &["proxy".to_owned(), "clear".to_owned()]).unwrap();
+        assert!(tests[0].minutes == 10 && tests[1].minutes > 42);
         let tests = find_tests(ALL, &["thcrap-thprac".to_owned(), "broken".to_owned()]).unwrap();
         assert!(tests[0].thcrap && tests[0].thprac && !tests[0].broken);
         assert!(!tests[1].thcrap && !tests[1].thprac && tests[1].broken);
@@ -167,6 +184,9 @@ mod tests {
             r#"{"a":{"route":"proxy","steps":""}}"#,
             r#"{"a":{"route":"proxy","steps":"start","thprac":"yes"}}"#,
             r#"{"a":{"route":"proxy","steps":"start","new":1}}"#,
+            r#"{"a":{"route":"proxy","steps":"start","minutes":0}}"#,
+            r#"{"a":{"route":"proxy","steps":"start","minutes":"60"}}"#,
+            r#"{"a":{"route":"proxy","steps":"start","minutes":1441}}"#,
         ] {
             assert!(find_tests(text, &names).is_err(), "{text}");
         }

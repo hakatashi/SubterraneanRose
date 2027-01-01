@@ -99,8 +99,9 @@ class JudgeTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
+        self.known_files()
 
-    def results(self, name, route="proxy", printed="exit 0x0\n", picture=True, recorder=True):
+    def results(self, name, route="proxy", printed=None, picture=True, recorder=True):
         """Make the files of a good test, or of one with the given differences."""
         test, out = TESTS[name], self.root / name
         shutil.rmtree(out, ignore_errors=True)
@@ -111,7 +112,7 @@ class JudgeTest(unittest.TestCase):
         rows += [("thcrap", "loaded" if test["route"] == "thcrap" else "missing")]
         rows += [("thprac", "loaded" if test["thprac"] else "missing")]
         (out / "driver.log").write_text("".join(f"1\t{a}\t{b}\n" for a, b in rows))
-        (out / "run.log").write_text(printed)
+        (out / "run.log").write_text(printed or request.scenarios.EXITS[test["steps"].split()[-1]] + "\n")
         if picture:
             (out / "snapshot" / ("th000.png" if test["route"] == "thcrap" else "th000.bmp")).write_bytes(b"x")
         if recorder:
@@ -123,12 +124,20 @@ class JudgeTest(unittest.TestCase):
                 previous = str(i) if choice == "continue" else None
                 log = f"throse-log\t1\t{json.dumps(header)}\nchoice\t{choice}\nend\t{end}\n"
                 (out / f"throse/runs/{i}.log").write_text(log)
+                request.scenarios.auto_replay(out / f"throse/runs/{i}.log")[0].touch()
         return out
+
+    def known_files(self):
+        """The logs and the replays above are not complete enough to be read."""
+        scenarios = mock.patch.multiple(
+            request.scenarios, read_log=lambda _: {"status": "ok", "skipped": 0}, rpy=mock.DEFAULT
+        )
+        scenarios.start()
+        self.addCleanup(scenarios.stop)
 
     def judge(self, name, outcome="ended", left=(), **differences):
         out = self.results(name, **differences)
-        with mock.patch.object(request.scenarios, "read_log", lambda _: {"status": "ok", "skipped": 0}):
-            return request.judge(out, TESTS[name], outcome, list(left))
+        return request.judge(out, TESTS[name], outcome, list(left))
 
     def test_good(self):
         for name, test in TESTS.items():
@@ -144,6 +153,30 @@ class JudgeTest(unittest.TestCase):
 
     def test_a_missing_picture(self):
         self.assertEqual(self.judge("proxy", picture=False), ["the game saved no picture"])
+
+    def test_a_missing_replay(self):
+        for name, path in (("clear", "0.rpy"), ("crash", "0.partial.rpy")):
+            out = self.results(name)
+            self.assertEqual(request.judge(out, TESTS[name], "ended", []), [])
+            (out / "throse/runs" / path).unlink()
+            [problem] = request.judge(out, TESTS[name], "ended", [])
+            self.assertIn(path, problem)
+
+    def test_the_replays_are_played_back(self):
+        out = self.results("clear")
+        ran = {"name": "clear", "outcome": "ended", "left": []}
+        result = {"commit": "c", "runner": "1", "tests": [ran]}
+        for problems in ([], ["a difference"]):
+            with (
+                mock.patch.object(request.scenarios, "load_config", dict),
+                mock.patch.object(request.scenarios, "play_back", return_value=(problems, [])) as play_back,
+                redirect_stdout(io.StringIO()),
+            ):
+                good = request.report(self.root, result, TESTS, ["clear"], self.root / "build")
+            self.assertEqual(good, not problems)
+            [call] = play_back.call_args_list
+            session = ("god replay replay-end close", ["replay unknown -"])
+            self.assertEqual(call.args[1:6], (self.root / "build", out, out / "playback-0", 0, session))
 
     def test_missing_tools(self):
         out = self.results("proxy")
@@ -172,10 +205,7 @@ class JudgeTest(unittest.TestCase):
     def test_freezes_are_shown_even_if_the_test_is_good(self):
         self.results("proxy")
         ran = {"name": "proxy", "outcome": "ended", "left": [], "froze": 1}
-        with (
-            mock.patch.object(request.scenarios, "read_log", lambda _: {"status": "ok", "skipped": 0}),
-            redirect_stdout(io.StringIO()) as printed,
-        ):
+        with redirect_stdout(io.StringIO()) as printed:
             result = {"commit": "c", "runner": "1", "tests": [ran]}
             self.assertTrue(request.report(self.root, result, TESTS, ["proxy"]))
         self.assertIn("froze 1 time(s)", printed.getvalue())
