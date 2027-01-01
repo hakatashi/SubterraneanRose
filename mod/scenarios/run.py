@@ -36,7 +36,6 @@ PLAYBACK = "replay replay-end close"
 SCENARIOS = {
     "full": ["god start ending title:save start until:1:300 pause:title close"],
     "extra": ["god extra clear:save clear:title close"],
-    "extra-retry": ["god extra clear:retry until:7:300 pause:title close"],
     "extra-continue": ["extra over:continue until:7:900 pause:title close"],
     "practice": ["god practice:1 clear:title close"],
     "replay": ["start over:save over:title close", "replay replay-end close"],
@@ -61,7 +60,6 @@ SCENARIOS = {
 RUNS = {
     "full": [["full clear -", "full title title"]],
     "extra": [["full clear title"]],
-    "extra-retry": [["full clear retry", "full title title"]],
     "extra-continue": [["full gameover continue", "full title title"]],
     "practice": [["practice clear title"]],
     "replay": [["full gameover title"], ["replay gameover -"]],

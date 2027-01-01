@@ -48,7 +48,6 @@ mod/scenarios/run.py --build <フォルダ>   # 別の場所でビルドした D
 | --- | --- |
 | `full` | 1面から6面を通してクリアし、エンディングの後で保存し、タイトルに戻って、もう一度始める(被弾しない) |
 | `extra` | Extra をクリアして保存し、タイトルへ戻る(被弾しない) |
-| `extra-retry` | Extra をクリアし、最初からやり直す(被弾しない) |
 | `extra-continue` | Extra でゲームオーバーになり、コンティニューする |
 | `practice-gameover` | Practice Mode でゲームオーバーになり、最初からやり直す |
 | `practice` | Practice Mode の1面をクリアする(被弾しない) |
@@ -122,7 +121,7 @@ Wine では、th11 がデータを読み込む間に落ちることがある。D
 | `until:<面>:<フレーム>` | そこまで遊ぶ |
 | `pause:<title・retry・resume・save>` | ポーズして選ぶ。`save` は1番に保存する。ゲームはその後、タイトルへ戻る |
 | `over:<continue・title・retry・save>` | ゲームオーバーを待って選ぶ。`save` は1番に保存し、同じ画面に戻る |
-| `clear:<title・save・retry>` | Practice Mode か Extra のクリアを待って選ぶ |
+| `clear:<title・save・retry>` | Practice Mode か Extra のクリアを待って選ぶ。Extra での `retry` は、ゲームが落ちるので使わない(設計書 付録 A.3) |
 | `shot:<0〜5>` | 次に始めるときの機体。0〜2 が霊夢A〜C、3〜5 が魔理沙A〜C |
 | `bomb:<回数>` | ボムのキーを押し続け、その回数だけ撃つ |
 | `snapshot` | ゲームの機能で画面を保存する。`snapshot` フォルダに BMP(thcrap を使うと PNG)ができる |
