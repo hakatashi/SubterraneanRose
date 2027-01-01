@@ -92,6 +92,25 @@ test("a result of version 0 does not look like 0 lost bombs", () => {
   expect(detail(old)).toContain("面と区間ごとの集計がありません");
 });
 
+test("a result of version 2 is shown without the values that it does not have", () => {
+  const now = analyzed(read("packages/analysis/golden/hard-marisa-c.log").toString("utf8"));
+  const without = <T extends object>(value: T, ...keys: string[]) =>
+    Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key))) as T;
+  const stages = now.detail!.stages.map((stage) => ({
+    ...without(stage, "life_pieces", "lives_at_end", "lives", "power", "gaps"),
+    sections: stage.sections!.map((s) =>
+      without(s, "length", "spell", "life_piece", "power_start", "power_gained"),
+    ),
+  }));
+  const old: RunResult = {
+    ...now,
+    summary: without(now.summary!, "life_pieces", "extends", "reached"),
+    detail: { ...without(now.detail!, "bombs"), stages },
+  };
+  expect(detail(old)).toBe(detail(now));
+  expect(list(old)).toBe(list(now));
+});
+
 test("the numbers of a real play are shown for every stage", () => {
   const html = detail(
     analyzed(read("packages/analysis/golden/hard-marisa-c.log").toString("utf8")),

@@ -1,4 +1,4 @@
-throse-log	1	{"run":"01941f29-7c00-7000-8000-000000000000","kind":"practice","game":"th11","exe":"2978b17f6184d100d249d4311348dd30c5c32ec75c014b667a525b797d3d8813","mod":"0.1.0","loader":{"version":"0.1.0","route":"proxy"},"tools":[],"started":"2027-01-01T12:00:00+09:00","difficulty":1,"character":1,"shot":0,"initial":{"lives":9},"power":{"unit":12,"max":96},"score_unit":10,"sample":["score","piv","signal","graze","power","x","y"]}
+throse-log	1	{"run":"01941f29-7c00-7000-8000-000000000000","kind":"practice","game":"th11","exe":"2978b17f6184d100d249d4311348dd30c5c32ec75c014b667a525b797d3d8813","mod":"0.1.0","loader":{"version":"0.1.0","route":"proxy"},"tools":[],"started":"2027-01-01T12:00:00+09:00","difficulty":1,"character":1,"shot":0,"initial":{"lives":9},"power":{"unit":12,"max":96},"score_unit":10,"sample":["power"]}
 f	659	4	1
 credit	1	0
 ecl	0	ddaa61b3
@@ -12,6 +12,8 @@ ecl	7	3108e635
 main	0	63352	-59.000
 spell	0	0
 lives	9
+life_pieces	0
+sample	96
 f	719	4	61
 main	0	63372	-139.000
 f	859	4	201
@@ -43,6 +45,7 @@ main	0	38400	-119.000
 f	1039	4	381
 main	0	63476	-1099.000
 boss	0	0	31440
+boss_timeout	0	0
 f	1109	4	451
 boss	0	0	31492
 f	1229	4	571
@@ -150,6 +153,7 @@ main	0	38520	-59.000
 f	3769	4	3111
 main	0	43404	-599.000
 boss	0	0	32840
+boss_timeout	0	0
 f	3839	4	3181
 boss	0	0	32892
 f	3899	4	3241
@@ -325,6 +329,7 @@ main	0	63988	0.000
 f	9864	4	9206
 main	0	64052	0.000
 boss	0	0	4128
+boss_timeout	0	0
 f	15290	4	14632
 boss	0	0	9576
 f	15410	4	14752

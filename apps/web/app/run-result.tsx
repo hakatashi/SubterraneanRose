@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import type { Counts, Stage } from "../worker/analysis.ts";
+import type { Counts, StoredStage } from "../worker/analysis.ts";
 import type { RunOverview, RunResult } from "../worker/runs.ts";
 import thpracLicense from "../../../packages/sections/LICENSE-thprac?raw";
 import type { Locale } from "./i18n.ts";
@@ -177,7 +177,7 @@ function StageTable({
   stage,
   difficulty,
 }: {
-  stage: Stage;
+  stage: StoredStage;
   difficulty: number | null | undefined;
 }) {
   const { t } = useTranslation();
