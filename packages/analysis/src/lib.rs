@@ -2,6 +2,7 @@
 //!
 //! The same log must always give the same result, so this uses no I/O, no clock and no unordered collections.
 
+mod category;
 mod ffi;
 mod log;
 mod lost_bombs;
@@ -16,7 +17,7 @@ use stage::{Settings, Stage, StageLog};
 /// Version of the definitions. **Raise it with every change of the results**, including those of the section table,
 /// because the details of each version are stored in a place of their own, and support for a newer log format, because
 /// only results of older versions are analyzed again. `ANALYSIS_VERSION` in `apps/web` must be the same.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 #[derive(Debug, Serialize)]
 pub struct Analysis {
@@ -56,6 +57,16 @@ pub struct Summary {
     /// The first and the last frame.
     pub frames: Option<[i64; 2]>,
     pub previous: Option<String>,
+    pub game: Option<String>,
+    /// The numbers that the game uses.
+    pub difficulty: Option<i64>,
+    pub character: Option<i64>,
+    /// The equipment.
+    pub shot: Option<i64>,
+    /// `None` if it is not known.
+    pub category: Option<String>,
+    /// As the PC wrote it, in its local time.
+    pub started: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -218,6 +229,12 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
         stages: stages.into_iter().map(|s| s.result(settings)).collect(),
         misses,
     };
+    summary.category = category::of(&header);
+    summary.game = header.game;
+    summary.difficulty = header.difficulty;
+    summary.character = header.character;
+    summary.shot = header.shot;
+    summary.started = header.started;
     summary.kind = header.kind;
     summary.previous = header.previous;
     Ok((summary, detail))
@@ -440,6 +457,41 @@ mod tests {
             (&Value::Null, &json!(1))
         );
         assert_eq!(got["summary"]["lost_bombs"]["unknown_misses"], 1);
+    }
+
+    #[test]
+    fn never_guesses_the_category() {
+        let sample = String::from_utf8(log("")).unwrap();
+        let category = |from: &str, to: &str| {
+            assert!(sample.contains(from));
+            let got = result(sample.replacen(from, to, 1).as_bytes());
+            assert_eq!(got["status"], "ok");
+            got["summary"]["category"].clone()
+        };
+        assert_eq!(category("", ""), "th11.normal.reimu-a");
+        // Users' data refers to these.
+        for (i, name) in ["easy", "normal", "hard", "lunatic", "extra"]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(
+                category("\"difficulty\":1", &format!("\"difficulty\":{i}")),
+                format!("th11.{name}.reimu-a")
+            );
+        }
+        // A run that starts at a later stage belongs to the same one.
+        assert_eq!(category("\"full\"", "\"continued\""), "th11.normal.reimu-a");
+        for (from, to) in [
+            ("\"th11\"", "\"th99\""),
+            ("\"th11\"", "null"),
+            ("\"difficulty\":1", "\"difficulty\":5"),
+            ("\"difficulty\":1", "\"difficulty\":-1"),
+            ("\"difficulty\":1", "\"difficulty\":null"),
+            ("\"character\":0", "\"character\":2"),
+            ("\"shot\":0", "\"shot\":3"),
+        ] {
+            assert_eq!(category(from, to), Value::Null, "{to}");
+        }
     }
 
     /// The plays in `golden/`, whose results were checked by hand. See its README.

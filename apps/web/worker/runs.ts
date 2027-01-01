@@ -230,20 +230,32 @@ async function reanalyze(env: Env, run: RunMessage): Promise<void> {
 }
 
 export const RUNS_PER_PAGE = 50;
-/** The latest runs of this user, or those that came before the run with the given ID. */
+/**
+ * The latest runs of this user, or those that came before the run with the given ID. Within a category, this is about
+ * when they began, and otherwise about when the server received them.
+ */
 export async function listRuns(
   env: Env,
   userId: string,
-  before?: string,
+  { before, category }: { before?: string; category?: string } = {},
 ): Promise<{ runs: RunOverview[]; more: boolean }> {
+  // A comparison with null would lose the runs without a date. This is also what the index has.
+  const date = category === undefined ? `"createdAt"` : `ifnull("startedAt", '')`;
   const { results } = await env.DB.prepare(
     `select "id", "status", "error", "createdAt", "summary" from "run" where "userId" = ?${
+      category === undefined ? "" : ` and "category" = ?`
+    }${
       before === undefined
         ? ""
-        : ` and ("createdAt", "id") < (select "createdAt", "id" from "run" where "id" = ? and "userId" = ?)`
-    } order by "createdAt" desc, "id" desc limit ?`,
+        : ` and (${date}, "id") < (select ${date}, "id" from "run" where "id" = ? and "userId" = ?)`
+    } order by ${date} desc, "id" desc limit ?`,
   )
-    .bind(userId, ...(before === undefined ? [] : [before, userId]), RUNS_PER_PAGE + 1)
+    .bind(
+      userId,
+      ...(category === undefined ? [] : [category]),
+      ...(before === undefined ? [] : [before, userId]),
+      RUNS_PER_PAGE + 1,
+    )
     .all<Omit<RunOverview, "summary"> & { summary: string | null }>();
   return {
     runs: results.slice(0, RUNS_PER_PAGE).map((run) => ({
@@ -322,29 +334,41 @@ export async function processRun(
     {
       status: "done",
       error: null,
-      summary: JSON.stringify(result.summary),
+      summary: result.summary,
       analysisVersion: result.version,
     },
     { notify, replaces: ["pending", "failed", "done"] },
   );
 }
 
+/** In UTC, so that the texts can be compared. null if it is not a time with an offset from UTC. */
+function startedAt(started: string | null | undefined): string | null {
+  const time = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(started ?? "")
+    ? Date.parse(started!)
+    : Number.NaN;
+  return Number.isNaN(time) ? null : new Date(time).toISOString();
+}
+
 /** Does nothing if the status of the run is not one of `replaces`. */
 async function finish(
   env: Env,
   { userId, runId }: RunMessage,
-  row: RunRow,
+  row: Omit<RunRow, "summary"> & { summary: Summary | null },
   { notify, replaces }: { notify: boolean; replaces: readonly RunRow["status"][] },
 ): Promise<void> {
   const { meta } = await env.DB.prepare(
-    `update "run" set "status" = ?, "error" = ?, "summary" = ?, "analysisVersion" = ?, "updatedAt" = ?
+    `update "run" set "status" = ?, "error" = ?, "summary" = ?, "analysisVersion" = ?, "category" = ?, "kind" = ?,
+     "startedAt" = ?, "updatedAt" = ?
      where "id" = ? and "status" in (${replaces.map(() => "?").join(", ")})`,
   )
     .bind(
       row.status,
       row.error,
-      row.summary,
+      row.summary && JSON.stringify(row.summary),
       row.analysisVersion,
+      row.summary?.category ?? null,
+      row.summary?.kind ?? null,
+      startedAt(row.summary?.started),
       new Date().toISOString(),
       runId,
       ...replaces,

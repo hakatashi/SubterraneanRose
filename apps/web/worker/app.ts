@@ -1,7 +1,8 @@
 import { getIP, isAPIError } from "better-auth/api";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { getAuth, isAllowed } from "./auth.ts";
+import { addChallenge, listCategories, parseGoal, selectChallenge } from "./categories.ts";
 import {
   authenticateDevice,
   CLIENT_ID,
@@ -231,12 +232,41 @@ app.get("/api/diagnostics/runs/:id", requireUser, async (c) => {
 });
 
 app.get("/api/runs", requireUser, async (c) =>
-  c.json(await listRuns(c.env, c.get("userId"), c.req.query("before"))),
+  c.json(await listRuns(c.env, c.get("userId"), { before: c.req.query("before") })),
 );
 app.get("/api/runs/:id", requireUser, async (c) => {
   const run = await readRun(c.env, c.get("userId"), c.req.param("id"));
   return run ? c.json(run) : c.notFound();
 });
+
+app.get("/api/categories", requireUser, async (c) =>
+  c.json({ categories: await listCategories(c.env, c.get("userId")) }),
+);
+app.get("/api/categories/:category/runs", requireUser, async (c) =>
+  c.json(
+    await listRuns(c.env, c.get("userId"), {
+      category: c.req.param("category"),
+      before: c.req.query("before"),
+    }),
+  ),
+);
+// Both expect the conditions of the goal, and answer with all challenges of the category.
+const changeChallenges =
+  (change: typeof addChallenge) => async (c: Context<AppEnv, "/api/categories/:category/*">) => {
+    const body = await c.req.json<{ goal?: unknown } | null>().catch(() => null);
+    const goal = parseGoal(body?.goal);
+    if (goal === null) {
+      return c.json({ error: "bad_goal" }, 400);
+    }
+    const challenges = await change(c.env, c.get("userId"), c.req.param("category"), goal);
+    return challenges ? c.json({ challenges }) : c.notFound();
+  };
+app.post("/api/categories/:category/challenges", requireUser, changeChallenges(addChallenge));
+app.put(
+  "/api/categories/:category/selected-challenge",
+  requireUser,
+  changeChallenges(selectChallenge),
+);
 
 // The WebSocket on which the user's pages learn about new runs.
 app.get(
