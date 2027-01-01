@@ -192,7 +192,7 @@ void Writer::Finish(const char* reason) {
 void Writer::SaveReplay(const ReplayCopy& copy) {
     if (id_.empty() || replay_)
         return;
-    // This takes some time. If the game is closed meanwhile, the log stays without an end, but loses no rows.
+    // This takes some time. If the game is closed meanwhile, the log has no end, and only loses the last few frames.
     Flush(true);
     const std::wstring path = folder_ + L"\\" + std::wstring(id_.begin(), id_.end());
     const std::wstring partial = path + L".partial.rpy";
