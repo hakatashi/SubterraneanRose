@@ -56,6 +56,8 @@ pub struct Checker {
     /// The last bomb did not take the power. This alone also happens if the player collects a large item, which is
     /// worth one bomb, in the same frame.
     free_bomb: bool,
+    /// The last sample had an impossible power.
+    out_of_range: bool,
     pub found: Vec<Inconsistency>,
 }
 
@@ -74,6 +76,7 @@ impl Checker {
             losing_power: None,
             missing: None,
             free_bomb: false,
+            out_of_range: false,
             found: Vec::new(),
         }
     }
@@ -157,10 +160,11 @@ impl Checker {
             return;
         };
         // Once, not for every sample until it ends.
-        let possible = 0..=self.limits.max;
-        if !possible.contains(&now) && self.power.is_none_or(|p| possible.contains(&p)) {
+        let possible = (0..=self.limits.max).contains(&now);
+        if !possible && !self.out_of_range {
             self.report(Kind::PowerRange);
         }
+        self.out_of_range = !possible;
         if let Some(before) = self.power {
             if let Some((stage, frame)) = self.losing_power {
                 if now < before {
@@ -348,6 +352,18 @@ mod tests {
             ),
             (
                 &[|c| values(c, 2, 3, 81), |c| values(c, 2, 3, 81)],
+                Kind::PowerRange,
+            ),
+            // The row of a bomb comes before the sample.
+            (
+                &[
+                    |c| values(c, 2, 3, 50),
+                    |c| {
+                        bomb(c, 500, 480);
+                        values(c, 2, 3, 480);
+                    },
+                    |c| values(c, 2, 3, 480),
+                ],
                 Kind::PowerRange,
             ),
             // Long after something was missing.
