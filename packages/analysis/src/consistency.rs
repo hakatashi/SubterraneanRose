@@ -9,6 +9,9 @@ const PIECES_OF_A_LIFE: i64 = 5;
 const MAX_LIVES: i64 = 9;
 /// The game takes the power away 3 frames after a miss, and some more may pass until the log says so.
 const POWER_LOSS: i64 = 5;
+/// The power is written every 10 frames, so this long after something is missing, it can still go down because of a miss
+/// that is missing too.
+const LATE_POWER_LOSS: i64 = POWER_LOSS + 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -48,6 +51,8 @@ pub struct Checker {
     misses: i64,
     /// Stage and frame of a miss that should take the power away.
     losing_power: Option<(i64, i64)>,
+    /// Stage and frame where something was missing.
+    missing: Option<(i64, i64)>,
     /// The last bomb did not take the power. This alone also happens if the player collects a large item, which is
     /// worth one bomb, in the same frame.
     free_bomb: bool,
@@ -67,6 +72,7 @@ impl Checker {
             before: None,
             misses: 0,
             losing_power: None,
+            missing: None,
             free_bomb: false,
             found: Vec::new(),
         }
@@ -87,11 +93,18 @@ impl Checker {
 
     /// Something is missing here.
     pub fn forget(&mut self) {
+        self.rewind();
+        self.free_bomb = false;
+    }
+
+    /// The frames of the stage begin again, and the log says all values again. No bomb is missing.
+    pub fn rewind(&mut self) {
         self.lives = None;
         self.pieces = None;
         self.power = None;
         self.before = None;
         self.losing_power = None;
+        self.missing = Some((self.stage, self.frame));
     }
 
     pub fn lives(&mut self, lives: Option<i64>) {
@@ -106,6 +119,8 @@ impl Checker {
         self.misses += 1;
         let Some(power) = miss.power.filter(|_| !after_gap) else {
             self.power = None;
+            self.losing_power = None;
+            self.missing = Some((self.stage, self.frame));
             return;
         };
         if self.power.is_some_and(|p| power < p) {
@@ -118,6 +133,7 @@ impl Checker {
     pub fn bomb(&mut self, bomb: &Bomb, after_gap: bool) {
         let Some([before, after]) = bomb.power.filter(|_| !after_gap) else {
             self.power = None;
+            self.free_bomb = false;
             return;
         };
         let cost = self.limits.unit;
@@ -140,7 +156,9 @@ impl Checker {
             self.losing_power = None;
             return;
         };
-        if !(0..=self.limits.max).contains(&now) {
+        // Once, not for every sample until it ends.
+        let possible = 0..=self.limits.max;
+        if !possible.contains(&now) && self.power.is_none_or(|p| possible.contains(&p)) {
             self.report(Kind::PowerRange);
         }
         if let Some(before) = self.power {
@@ -151,11 +169,18 @@ impl Checker {
                     self.losing_power = None;
                     self.report(Kind::PowerKept);
                 }
-            } else if now < before {
+            } else if now < before && !self.may_have_missed() {
                 self.report(Kind::PowerLost);
             }
         }
         self.power = Some(now);
+    }
+
+    /// Whether the power may still go down because of a miss that is not in the log.
+    fn may_have_missed(&self) -> bool {
+        self.missing.is_some_and(|(stage, frame)| {
+            stage == self.stage && self.frame - frame <= LATE_POWER_LOSS
+        })
     }
 
     /// Call this after all rows of a frame.
@@ -256,6 +281,24 @@ mod tests {
                     values(c, 1, 0, 0);
                 },
             ],
+            // The power of a miss before the gap, and a bomb on each side of it.
+            &[
+                |c| values(c, 5, 2, 50),
+                |c| {
+                    c.forget();
+                    values(c, 4, 2, 50);
+                },
+                |c| values(c, 4, 2, 0),
+            ],
+            &[
+                |c| values(c, 5, 2, 50),
+                |c| bomb(c, 50, 50),
+                |c| {
+                    c.forget();
+                    values(c, 5, 2, 50);
+                },
+                |c| bomb(c, 50, 50),
+            ],
         ] {
             assert_eq!(kinds(steps), []);
         }
@@ -303,7 +346,22 @@ mod tests {
                 ],
                 Kind::PowerKept,
             ),
-            (&[|c| values(c, 2, 3, 81)], Kind::PowerRange),
+            (
+                &[|c| values(c, 2, 3, 81), |c| values(c, 2, 3, 81)],
+                Kind::PowerRange,
+            ),
+            // Long after something was missing.
+            (
+                &[
+                    |c| {
+                        c.forget();
+                        values(c, 2, 3, 50);
+                    },
+                    |c| values(c, 2, 3, 50),
+                    |c| values(c, 2, 3, 30),
+                ],
+                Kind::PowerLost,
+            ),
         ] {
             assert_eq!(kinds(steps), [want]);
         }

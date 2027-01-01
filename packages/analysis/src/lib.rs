@@ -246,12 +246,17 @@ fn streak(stages: &[StageLog], first: impl Fn(&StageLog) -> Option<stage::Break>
     }
 }
 
+/// Extra is stage 7.
+fn is_first_stage(stage: i64) -> bool {
+    matches!(stage, 1 | 7)
+}
+
 /// Whether the run began with a new game. Nobody claims an achievement for practice or after a continue.
 fn is_judged(header: &Header, stages: &[StageLog]) -> bool {
     match header.kind.as_deref() {
         Some("full") => true,
-        // Those of a continued run begin later. Extra is stage 7.
-        Some("replay") => stages.first().is_some_and(|s| matches!(s.stage, 1 | 7)),
+        // Those of a continued run begin later.
+        Some("replay") => stages.first().is_some_and(|s| is_first_stage(s.stage)),
         _ => false,
     }
 }
@@ -296,8 +301,12 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
                 c.begin_frame(tick, stage, frame);
             }
             if stages.last().is_none_or(|s| s.stage != stage) {
+                let first = stages.is_empty();
                 let table = table.as_ref().and_then(|t| t.stage(stage));
-                stages.push(StageLog::new(stage, tick, table, settings));
+                let mut new = StageLog::new(stage, tick, table, settings);
+                // If the recorder lost the end of the run before this one, it does not say that the beginning is missing.
+                new.unseen = first && !(is_first_stage(stage) && frame == 1);
+                stages.push(new);
             }
             if let Some(s) = stages.last_mut() {
                 s.begin_frame(tick, frame);
@@ -322,7 +331,8 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
         let Some(s) = stages.last_mut() else { continue };
         if let Some(c) = &mut checker {
             match &row {
-                Row::Gap | Row::Rewind => c.forget(),
+                Row::Gap => c.forget(),
+                Row::Rewind => c.rewind(),
                 Row::Lives(lives) => c.lives(*lives),
                 Row::LifePieces(pieces) => c.life_pieces(*pieces),
                 Row::Sample { power } => c.sample(*power),
@@ -831,6 +841,12 @@ mod tests {
         let text = String::from_utf8(log(text)).unwrap();
         let got = result(text.replacen("\"full\"", "\"replay\"", 1).as_bytes());
         assert_eq!(got["summary"]["nb"], Value::Null);
+        // The beginning is missing, although there is no gap in the log.
+        for start in ["f\t1\t1\t3000\n", "f\t1\t3\t1\n"] {
+            let got = result(&log(&format!("{start}player\t1\nbombing\t0\nend\tclear\n")));
+            assert_eq!(got["summary"]["nb"], unknown, "{start}");
+            assert_eq!(got["summary"]["nmnb"], unknown, "{start}");
+        }
         // A bomb after a gap: there may have been another one before.
         let rows =
             "f\t9\t1\t9\ngap\t2\nplayer\t1\nbombing\t0\nf\t10\t1\t10\nbomb\tplayer=1\nend\tclear\n";
@@ -1207,6 +1223,39 @@ mod tests {
                     }
                     check_claims(&got, &known, &truth, &context);
                 }
+            }
+        });
+    }
+
+    /// What is missing near a miss must not make the loss of the power look strange.
+    #[test]
+    fn explains_the_power_after_a_gap_near_a_miss() {
+        for_each_golden(|name, log| {
+            let lines: Vec<_> = log.lines().collect();
+            let misses = (0..lines.len()).filter(|&i| lines[i].starts_with("miss\t"));
+            for miss in misses {
+                // The frames around it.
+                let end = (miss + 25).min(lines.len());
+                for from in (miss - 20..end).filter(|&i| lines[i].starts_with("f\t")) {
+                    for length in [2, 8, 20] {
+                        let damaged = cut(log, from, (from + length).min(lines.len()));
+                        let got = result(damaged.as_bytes());
+                        assert_eq!(
+                            got["detail"]["inconsistencies"],
+                            json!([]),
+                            "{name}, {length} lines from {from}"
+                        );
+                    }
+                }
+                let mut broken = lines.clone();
+                broken[miss] = "miss\tx";
+                let got = result((broken.join("\n") + "\n").as_bytes());
+                assert_eq!(got["summary"]["skipped"], 1);
+                assert_eq!(
+                    got["detail"]["inconsistencies"],
+                    json!([]),
+                    "{name}, {miss}"
+                );
             }
         });
     }
