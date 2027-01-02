@@ -15,6 +15,30 @@ constexpr int kPracticeFlag = 0x10, kDemoFlag = 0x20;  // The demo is played whe
 // The next screen. 7 is a stage, 12 the next stage.
 enum Mode { kTitleMode = 4, kRetryMode = 10, kReplayAgainMode = 11, kContinueMode = 14, kEndingMode = 15 };
 constexpr int kMaxEnemies = 4096;
+constexpr uintptr_t kThpracHook = 0x456deb;  // thprac replaces this instruction as long as it is there.
+constexpr uint8_t kThpracOriginal = 0xc3;
+
+// The code that thprac replaces while a cheat is on. These places are the same in all its versions from 2.0.8.3 to
+// 2.4.0.0-rc1, except that the last one of the time lock is only used since 2.2.2.8.
+struct CheatSite {
+    Cheat cheat;
+    uintptr_t at;
+    size_t size;
+    uint8_t off[5], on[5];
+};
+constexpr CheatSite kCheatSites[] = {
+    {kInvincible, 0x432aa4, 1, {0x04}, {0x01}},
+    {kInvincible, 0x431205, 1, {0x7d}, {0xeb}},
+    {kInvincible, 0x432ae7, 5, {0xe8, 0x14, 0x2f, 0x02, 0x00}, {0x83, 0xc4, 0x0c, 0x90, 0x90}},
+    {kInfiniteLives, 0x4327ec, 1, {0x4a}, {0x90}},
+    {kInfinitePower, 0x4311eb, 2, {0x8b, 0x15}, {0xeb, 0x0a}},
+    {kInfinitePower, 0x431298, 2, {0xa1, 0x4c}, {0xeb, 0x09}},
+    {kInfinitePower, 0x4312e0, 4, {0xa3, 0xe8, 0x56, 0x4a}, {0x0f, 0x1f, 0x44, 0x00}},
+    {kTimeLock, 0x40c0dd, 1, {0x7c}, {0xeb}},
+    {kTimeLock, 0x41278c, 1, {0x42}, {0x90}},
+    {kTimeLock, 0x45d2a3, 1, {0xd9}, {0xcc}},
+    {kAutoBomb, 0x431279, 1, {0xf6}, {0xc6}},
+};
 
 Memory g_memory;
 
@@ -101,6 +125,23 @@ int32_t ReadStage(uintptr_t at) {
     return stage == 8 ? 7 : stage;
 }
 
+// The code of the game can always be read.
+Cheats ReadCheats() {
+    Cheats c;
+    c.thprac = *reinterpret_cast<const volatile uint8_t*>(kThpracHook) != kThpracOriginal;
+    for (Value& on : c.on)
+        on = 0;
+    for (const CheatSite& s : kCheatSites) {
+        const auto code = reinterpret_cast<const void*>(s.at);
+        Value& on = c.on[s.cheat];
+        if (!memcmp(code, s.on, s.size))
+            on = 1;
+        else if (on != 1 && memcmp(code, s.off, s.size))
+            on = std::nullopt;
+    }
+    return c;
+}
+
 void ReadEnemies(uintptr_t enemies, Frame& f) {
     for (int i = 0; i < kBossSlots; i++)
         if (const uintptr_t boss = g_memory.Pointer(enemies + 0x1c + 4 * i))
@@ -140,6 +181,7 @@ void ReadTh11(Frame& f) {
     if (!f.playing)
         return;
 
+    f.cheats = ReadCheats();
     f.practice = f.flags.value_or(0) & kPracticeFlag;
     f.first_stage = ReadStage(kFirstStage) == f.stage;
     f.difficulty = m.Get(kDifficulty);

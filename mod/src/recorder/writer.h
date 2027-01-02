@@ -42,6 +42,8 @@ private:
     std::string id_;        // Of the current or the last run. Empty if it has no file.
     std::string previous_;  // Of the run that the player has continued, until the next one begins.
     bool continued_ = false;
+    bool looked_ = false;  // For the version of thprac. Once is enough, because thprac stays until the end.
+    std::string thprac_version_ = "-";
     void* file_ = nullptr;
     std::unique_ptr<Rows> rows_;
     std::string text_;

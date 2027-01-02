@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import type { Counts, StoredStage } from "../worker/analysis.ts";
+import type { Cheat, Counts, StoredStage } from "../worker/analysis.ts";
 import type { RunOverview, RunResult } from "../worker/runs.ts";
 import thpracLicense from "../../../packages/sections/LICENSE-thprac?raw";
 import type { Locale } from "./i18n.ts";
@@ -8,6 +8,7 @@ import { sectionKind, sectionName } from "./section-name.ts";
 
 const KINDS = ["full", "continued", "practice", "spell_practice", "thprac", "replay"] as const;
 const ENDS = ["clear", "gameover", "retry", "title", "exit", "unknown"] as const;
+const CHEATS = ["invincible", "lives", "power", "time", "bomb"] as const satisfies Cheat[];
 const ERRORS = ["invalid_log", "unsupported_version", "too_large", "internal_error"] as const;
 /** Newer MODs may send values that this version does not know. */
 const pick = <T extends string>(known: readonly T[], value: string | null | undefined) =>
@@ -61,6 +62,22 @@ function useLabels() {
   };
 }
 
+/** Nothing for a run whose recorder did not look for cheats. */
+function CheatNote({ summary }: { summary: RunOverview["summary"] }) {
+  const { t, i18n } = useTranslation();
+  const cheats = summary?.cheats;
+  if (cheats?.state === "unknown") {
+    return t("run.cheatsUnknown");
+  }
+  if (cheats?.state !== "used") {
+    return null;
+  }
+  const names = CHEATS.filter((c) => cheats.names.includes(c)).map((c) => t(`cheat.${c}`));
+  return t("run.cheatsUsed", {
+    names: new Intl.ListFormat(i18n.language, { type: "unit" }).format(names),
+  });
+}
+
 const isDamaged = ({ summary }: RunOverview) => !!(summary?.gaps || summary?.skipped);
 
 export function RunTable({ runs }: { runs: RunOverview[] }) {
@@ -90,7 +107,10 @@ export function RunTable({ runs }: { runs: RunOverview[] }) {
                 <td>{label.kind(run)}</td>
                 <td>{label.end(run)}</td>
                 <CountCells counts={run.summary} />
-                <td>{isDamaged(run) && t("run.incomplete")}</td>
+                <td>
+                  {isDamaged(run) && <div>{t("run.incomplete")}</div>}
+                  <CheatNote summary={run.summary} />
+                </td>
               </>
             ) : (
               <td colSpan={6} />
@@ -135,6 +155,13 @@ export function RunDetail({ run }: { run: RunResult }) {
           {isDamaged(run) && (
             <p>
               <strong>{t("run.incomplete")}</strong>
+            </p>
+          )}
+          {run.summary.cheats && run.summary.cheats.state !== "none" && (
+            <p>
+              <strong>
+                <CheatNote summary={run.summary} />
+              </strong>
             </p>
           )}
           <table>

@@ -1,5 +1,6 @@
 //! Reads the rows of an event log. Unknown rows and extra columns are ignored, unreadable rows are counted.
 
+use crate::cheats;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -27,6 +28,9 @@ pub struct Header {
     pub character: Option<i64>,
     pub shot: Option<i64>,
     pub power: Option<Power>,
+    /// The tools of which the recorder tells how they change the game, and those that were there at the start.
+    pub detects: Vec<String>,
+    pub tools: Vec<String>,
 }
 
 /// How the game stores the power.
@@ -86,9 +90,18 @@ pub enum Row<'a> {
     },
     Miss(Miss),
     Bomb(Bomb),
+    Thprac(Thprac),
     Credit,
     End(&'a str),
     Other,
+}
+
+/// What thprac does to the game.
+pub struct Thprac {
+    /// `None` if it is not known, or if thprac is not there.
+    pub version: Option<[u32; 4]>,
+    /// In the order of `cheats::NAMES`. `None` if it is not known.
+    pub cheats: [Option<bool>; cheats::NAMES.len()],
 }
 
 pub struct Miss {
@@ -181,7 +194,16 @@ pub fn read(data: &[u8]) -> Result<(Header, Rows<'_>), Error> {
             max: p["max"].as_i64()?,
         })
     });
+    let list = |key: &str| {
+        let all = header.get(key).and_then(Value::as_array);
+        all.into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect()
+    };
     let header = Header {
+        detects: list("detects"),
+        tools: list("tools"),
         previous: text("previous"),
         kind: text("kind"),
         game: text("game"),
@@ -272,6 +294,22 @@ fn miss(columns: &[&str]) -> Miss {
     }
 }
 
+fn thprac(columns: &[&str]) -> Thprac {
+    let version = columns.iter().find_map(|c| c.strip_prefix("version="));
+    let version = version.and_then(|v| {
+        let parts: Option<Vec<u32>> = v.split('.').map(|n| n.parse().ok()).collect();
+        parts?.try_into().ok()
+    });
+    Thprac {
+        version,
+        cheats: cheats::NAMES.map(|name| match values(columns, name)?.1? {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }),
+    }
+}
+
 /// `None` if the row is unreadable.
 fn parse(line: &str, sample: Sample) -> Option<Row<'_>> {
     let mut columns = line.split('\t');
@@ -345,8 +383,13 @@ fn parse(line: &str, sample: Sample) -> Option<Row<'_>> {
             })
         }
         "tool" => {
-            columns.next()?;
-            columns.all(|c| c.contains('=')).then_some(Row::Other)
+            let name = columns.next()?;
+            let columns: Vec<_> = columns.collect();
+            let valid = columns.iter().all(|c| c.contains('='));
+            valid.then(|| match name {
+                "thprac" => Row::Thprac(thprac(&columns)),
+                _ => Row::Other,
+            })
         }
         "miss" => {
             let columns: Vec<_> = columns.collect();

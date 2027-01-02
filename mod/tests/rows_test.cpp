@@ -19,6 +19,7 @@
 #include "../src/recorder/runs.h"
 #include "../src/recorder/sender.h"
 #include "../src/recorder/stage_clock.h"
+#include "../src/recorder/thprac.h"
 #include "../src/recorder/writer.h"
 
 namespace {
@@ -98,6 +99,79 @@ void TestRows() {
     f.main_time = -20;
     f.lives = {};
     CheckRows(rows, f, "f\t610\t1\t11\nmain\t1\t100\t-20.000\nlives\t-\n", "a value that cannot be read");
+}
+
+Cheats NoCheats() {
+    Cheats c;
+    std::fill(c.on, c.on + kCheats, 0);
+    return c;
+}
+
+void TestCheats() {
+    const char* const off = "invincible=0\tlives=0\tpower=0\ttime=0\tbomb=0\n";
+    Rows rows;
+    Frame f = FirstFrame();
+    f.cheats = NoCheats();
+    std::string out;
+    rows.Add(f, out);
+    Check(out.find("tool") == std::string::npos, "no row without thprac");
+    Advance(f);
+    f.cheats->thprac = true;
+    CheckRows(rows, f, (std::string("f\t601\t1\t2\ntool\tthprac\tversion=-\t") + off).c_str(), "thprac comes later");
+    Advance(f);
+    CheckRows(rows, f, "", "no change of the cheats");
+    f.cheats->on[kInvincible] = 1;
+    f.cheats->on[kTimeLock] = {};
+    out.clear();
+    rows.Add(f, out, "2.3.1.1");
+    Check(out == "f\t602\t1\t3\ntool\tthprac\tversion=2.3.1.1\tinvincible=1\tlives=0\tpower=0\ttime=-\tbomb=0\n",
+          "a cheat is on, and another one is not known");
+    Advance(f);
+    f.cheats->on[kInvincible] = f.cheats->on[kTimeLock] = 0;
+    f.cheats->thprac = false;
+    CheckRows(rows, f, (std::string("f\t603\t1\t4\ntool\tthprac\tversion=-\t") + off).c_str(), "the end is told");
+    f.stage = 2;
+    out.clear();
+    rows.Add(f, out);
+    Check(out.find("tool") == std::string::npos, "nothing in a new stage without thprac");
+    f.stage = 3;
+    f.cheats->on[kAutoBomb] = 1;
+    out.clear();
+    rows.Add(f, out);
+    f.stage = 4;
+    rows.Add(f, out);
+    Check(out.find("bomb=1") != out.rfind("bomb=1"), "a cheat is told again in every stage, even without thprac");
+}
+
+void TestThpracVersion() {
+    // The parts of a version resource that are used, at the places where the compiler of Windows puts them.
+    const auto resource = [](std::wstring_view product) {
+        std::vector<uint8_t> r(40);
+        VS_FIXEDFILEINFO info{};
+        info.dwSignature = VS_FFI_SIGNATURE;
+        info.dwFileVersionMS = 2 << 16 | 3;
+        info.dwFileVersionLS = 1 << 16 | 12;
+        const auto add = [&](const void* p, size_t n) {
+            r.insert(r.end(), static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + n);
+        };
+        add(&info, sizeof(info));
+        r.resize(r.size() + 6);
+        add(L"ProductName", 24);
+        r.resize((r.size() + 3) & ~size_t{3});
+        add(product.data(), 2 * product.size());
+        r.resize(r.size() + 2);
+        return r;
+    };
+    const std::vector<uint8_t> thprac = resource(L"thprac"), other = resource(L"thprac2");
+    Check(ThpracVersionIn(thprac.data(), thprac.size()) == "2.3.1.12", "the version of thprac");
+    Check(ThpracVersionIn(other.data(), other.size()).empty(), "the version of something else");
+    bool safe = true;
+    for (size_t n = 0; n < thprac.size(); n++) {
+        const std::vector<uint8_t> cut(thprac.begin(), thprac.begin() + n);
+        safe &= ThpracVersionIn(cut.data(), n).empty();
+    }
+    Check(safe, "a resource that ends too early");
+    Check(ThpracVersion() == "-", "thprac is not in this process");
 }
 
 void TestBoss() {
@@ -608,11 +682,9 @@ void TestWriter() {
     const std::wstring folder = temp + (L"throse_rows_test_" + std::to_wstring(GetCurrentProcessId()));
     if (!CreateDirectoryW(folder.c_str(), nullptr))
         return Check(false, "make a folder");
-    static const uint8_t code = 0;
     Game game{};
     game.id = "th11";
     game.vpatch = L"none.dll";
-    game.thprac_hook = reinterpret_cast<uintptr_t>(&code);
     Frame first = FirstFrame();
     first.first_stage = true;
     Frame f = first;
@@ -667,6 +739,27 @@ void TestWriter() {
         writer.Finish("exit");
         const std::vector<std::string> files = TakeFiles(folder);
         Check(files.size() == 2 && HeaderValue(files[1], "kind") == "replay", "a replay is another run");
+    }
+    {
+        Writer writer(game, folder, "{}");
+        Frame at = f;
+        for (const bool thprac : {false, true})
+            for (const bool practice : {false, true}) {
+                at.cheats = NoCheats();
+                at.cheats->thprac = thprac;
+                at.practice = practice;
+                writer.Add(at);
+                writer.Add(title);
+                Sleep(20);
+            }
+        const std::vector<std::string> files = TakeFiles(folder);
+        Check(files.size() == 4 && HeaderValue(files[0], "kind") == "full" &&
+                  HeaderValue(files[1], "kind") == "practice" && HeaderValue(files[2], "kind") == "full" &&
+                  HeaderValue(files[3], "kind") == "thprac",
+              "practice with thprac is another kind");
+        Check(files.size() == 4 && files[1].find("\"tools\":[],\"detects\":[\"thprac\"],") != std::string::npos &&
+                  files[3].find("\"tools\":[\"thprac\"],\"detects\":[\"thprac\"],") != std::string::npos,
+              "the header tells about thprac");
     }
     Frame second = first;
     second.stage = 2;
@@ -825,6 +918,8 @@ int wmain(int argc, wchar_t** argv) {
     if (argc == 2)
         return Print(argv[1]);
     TestRows();
+    TestCheats();
+    TestThpracVersion();
     TestBoss();
     TestTime();
     TestDropped();

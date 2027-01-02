@@ -49,6 +49,10 @@ SCENARIOS = {
     ],
     "bomb-replay": ["practice:2 until:2:300 bomb:3 clear:save clear:title close", "replay replay-end close"],
     **{f"bomb-{i}": [f"shot:{i} practice:2 until:2:300 bomb:3 until:2:4000 pause:title close"] for i in range(1, 6)},
+    "cheats": [
+        "start until:1:100 cheat:lives until:1:200 uncheat:lives cheat:power until:1:300 uncheat:power "
+        + "cheat:time until:1:400 uncheat:time cheat:bomb until:1:500 uncheat:bomb until:1:600 pause:title close"
+    ],
     "quit": ["start until:1:900 pause:title close"],
     "pause-save": ["start until:1:900 pause:save close"],
     "close": ["start until:1:900 close"],
@@ -71,6 +75,7 @@ RUNS = {
     "continue-stage2": [["full gameover continue", "continued retry retry", "full title title"]],
     "bomb-replay": [["practice gameover title"], ["replay gameover -"]],
     **{f"bomb-{i}": [["practice title title"]] for i in range(1, 6)},
+    "cheats": [["full title title"]],
     "quit": [["full title title"]],
     "pause-save": [["full title title"]],
     "close": [["full exit -"]],
@@ -223,7 +228,22 @@ def check(out, steps, printed, runs, sender=False):
     recorded = sum(path.read_bytes().count(b"\nbomb\t") for path in logs)
     if bombs != recorded and "replay" not in steps:
         problems.append(f"{recorded} bombs were recorded, not {bombs}")
+    wanted = {s.split(":")[1] for s in steps if s.startswith("cheat:")} | {"invincible" for s in steps if s == "god"}
+    seen = set().union(*(cheats(path.read_bytes()) for path in logs))
+    if seen != wanted:
+        problems.append(f"the cheats are {sorted(seen)}, not {sorted(wanted)}")
     return problems
+
+
+def thprac_rows(log):
+    """Return what the log says about thprac: a dictionary for each row."""
+    rows = [line.split("\t") for line in log.decode("utf-8", "replace").split("\n")]
+    return [dict(c.split("=", 1) for c in r[2:]) for r in rows if r[:2] == ["tool", "thprac"]]
+
+
+def cheats(log):
+    """Return the names of the cheats that the log has seen, or could not tell."""
+    return {k for row in thprac_rows(log) for k, v in row.items() if k != "version" and v != "0"}
 
 
 def describe(log):

@@ -45,6 +45,7 @@ const expected: Analysis = {
     reached: { stage: 1, section },
     nb: { state: "broken", at: bomb, maybe_earlier: false },
     nmnb: { state: "broken", at: hit, maybe_earlier: false },
+    cheats: null,
     inconsistencies: 0,
     frames: [600, 5100],
     previous: null,

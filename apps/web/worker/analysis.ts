@@ -1,5 +1,5 @@
 /** Must be the same as VERSION in packages/analysis. test/analysis.test.ts compares them. */
-export const ANALYSIS_VERSION = 4;
+export const ANALYSIS_VERSION = 5;
 
 /** What packages/analysis returns. The structs there explain the values. test/analysis.test.ts compares them. */
 export type Analysis = { version: number } & (
@@ -36,6 +36,8 @@ export interface LostPieces {
   unknown: number;
 }
 
+export type Cheat = "invincible" | "lives" | "power" | "time" | "bomb";
+
 export interface Summary extends Counts {
   skipped: number;
   gaps: number;
@@ -47,9 +49,14 @@ export interface Summary extends Counts {
   extends: number;
   /** Where the run ended. */
   reached: { stage: number; section: string | null } | null;
-  /** Without a bomb, and without a bomb or a hit. null if this is not judged, as for practice. */
+  /** Without a bomb, and without a bomb or a hit. null if this is not judged, as for practice and with cheats. */
   nb: Streak | null;
   nmnb: Streak | null;
+  /**
+   * What thprac did to the game at any time. Runs that used it do not belong into statistics and achievements. null if
+   * the recorder did not look for it.
+   */
+  cheats: { state: "none" | "unknown" } | { state: "used"; names: Cheat[] } | null;
   /** Changes of the lives or the power that nothing explains. Only for the developers. null if not checked. */
   inconsistencies: number | null;
   frames: [number, number] | null;
@@ -147,7 +154,7 @@ type OlderSection = Older<
   "length" | "spell" | "life_piece" | "power_start" | "power_gained" | "hits"
 >;
 /**
- * As it may be stored: what versions 3 and 4 added is missing until a run is analyzed again. Do not show it as 0 or as
+ * As it may be stored: what versions 3 to 5 added is missing until a run is analyzed again. Do not show it as 0 or as
  * none.
  */
 export type StoredStage = Omit<
