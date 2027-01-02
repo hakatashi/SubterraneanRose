@@ -267,6 +267,15 @@ fn is_judged(header: &Header, stages: &[StageLog]) -> bool {
     }
 }
 
+/// Without an end, the game may have gone on for any time. The recorder also writes "unknown" if it missed the end, but
+/// for a replay this is the usual end.
+fn ends_early(header: &Header, summary: &Summary) -> bool {
+    match summary.end.as_deref() {
+        None => true,
+        Some(end) => end == "unknown" && header.kind.as_deref() != Some("replay"),
+    }
+}
+
 fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
     let (header, mut rows) = log::read(data)?;
     let table = header.game.as_deref().and_then(Table::of);
@@ -284,6 +293,8 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
     let mut bombs: Vec<Bomb> = Vec::new();
     let mut hits: Vec<Hit> = Vec::new();
     let mut checker = header.power.filter(|_| th11).map(Checker::new);
+    // Not only in the first stage, because practice and continued runs begin in any.
+    let mut begins_late = false;
     let mut finder = cheats::Finder::new(&header);
     while let Some(row) = rows.next() {
         if rows.skipped > summary.skipped {
@@ -309,6 +320,8 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
             }
             if stages.last().is_none_or(|s| s.stage != stage) {
                 let first = stages.is_empty();
+                let full = header.kind.as_deref() == Some("full");
+                begins_late |= first && (frame != 1 || full && !is_first_stage(stage));
                 let table = table.as_ref().and_then(|t| t.stage(stage));
                 let mut new = StageLog::new(stage, tick, table, settings);
                 // If the recorder lost the end of the run before this one, it does not say that the beginning is missing.
@@ -321,7 +334,11 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
             continue;
         }
         match &row {
-            Row::Credit => summary.credits += 1,
+            Row::Credit => {
+                summary.credits += 1;
+                finder.over = false;
+            }
+            Row::CreditEnd => finder.over = true,
             Row::Thprac(thprac) => finder.add(thprac),
             Row::End(reason) => summary.end = Some((*reason).to_owned()),
             Row::Bomb(_) => summary.counts.bombs += 1,
@@ -380,13 +397,7 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
         }
         s.finish_frame(&mut misses, &mut bombs, &mut hits);
         s.finish_hit(&mut hits);
-        // Without an end, the game may have gone on for any time. The recorder also writes "unknown" if it missed
-        // the end, but for a replay this is the usual end.
-        let replay = header.kind.as_deref() == Some("replay");
-        if match summary.end.as_deref() {
-            None => true,
-            Some(end) => end == "unknown" && !replay,
-        } {
+        if ends_early(&header, &summary) {
             s.lose_last_frames();
         }
     }
@@ -404,7 +415,9 @@ fn run(data: &[u8]) -> Result<(Summary, Detail), Error> {
         }
         summary.counts.hits = Some(counts);
     }
-    summary.cheats = finder.finish(summary.gaps > 0 || rows.skipped > 0);
+    summary.cheats = finder.finish(
+        begins_late || ends_early(&header, &summary) || summary.gaps > 0 || rows.skipped > 0,
+    );
     let cheated = matches!(summary.cheats, Some(Cheats::Used { .. }));
     if th11 && !cheated && is_judged(&header, &stages) {
         summary.nb = Some(streak(&stages, |s| s.first_bomb.clone()));
@@ -904,10 +917,16 @@ mod tests {
                 "the oldest known version",
                 true,
                 true,
-                row("2.0.8.3", ""),
+                row("2.2.0.0", ""),
                 &none,
             ),
-            ("an older version", true, true, row("2.0.8.2", ""), &unknown),
+            (
+                "an older version",
+                true,
+                true,
+                row("2.0.0.102", ""),
+                &unknown,
+            ),
             ("a newer version", true, true, row("2.10.0.0", ""), &unknown),
             ("no version", true, true, row("-", ""), &unknown),
             (
@@ -944,6 +963,26 @@ mod tests {
                 true,
                 format!("{}{later}{good}", row("2.3.1.1", "bomb=1 invincible=1")),
                 &used(&["invincible", "bomb"]),
+            ),
+            (
+                "used in the menu after the end",
+                true,
+                true,
+                format!(
+                    "{good}{later}credit_end\t1\tgameover\n{}",
+                    row("2.3.1.1", "lives=1")
+                ),
+                &none,
+            ),
+            (
+                "used after a continue",
+                true,
+                true,
+                format!(
+                    "{good}{later}credit_end\t1\tgameover\ncredit\t2\t1\n{}",
+                    row("2.3.1.1", "lives=1")
+                ),
+                &used(&["lives"]),
             ),
             (
                 "used with a newer version",
@@ -983,6 +1022,54 @@ mod tests {
             // Nobody claims an achievement with cheats.
             let cheated = want["state"] == "used";
             assert_eq!(got["summary"]["nmnb"].is_null(), cheated, "{name}");
+        }
+    }
+
+    #[test]
+    fn does_not_know_the_cheats_if_the_start_or_the_end_is_missing() {
+        let row = "tool\tthprac\tversion=2.3.1.1\tinvincible=0\tlives=0\tpower=0\ttime=0\tbomb=0\n";
+        for (name, kind, start, end, want) in [
+            ("complete", "full", "1\t1", "end\ttitle\n", "none"),
+            (
+                "practice of a later stage",
+                "thprac",
+                "4\t1",
+                "end\ttitle\n",
+                "none",
+            ),
+            (
+                "a continued run",
+                "continued",
+                "2\t1",
+                "end\ttitle\n",
+                "none",
+            ),
+            ("a replay", "replay", "1\t1", "end\tunknown\n", "none"),
+            ("a late start", "full", "1\t3000", "end\ttitle\n", "unknown"),
+            (
+                "a start in a later stage",
+                "full",
+                "3\t1",
+                "end\ttitle\n",
+                "unknown",
+            ),
+            ("no end", "full", "1\t1", "", "unknown"),
+            (
+                "an end that was missed",
+                "full",
+                "1\t1",
+                "end\tunknown\n",
+                "unknown",
+            ),
+        ] {
+            for (row, want) in [(row, want), ("", "none")] {
+                let text = String::from_utf8(log(&format!("f\t1\t{start}\n{row}{end}"))).unwrap();
+                let text = text
+                    .replacen("\"full\"", &format!("\"{kind}\""), 1)
+                    .replacen("\"tools\"", "\"detects\":[\"thprac\"],\"tools\"", 1);
+                let got = result(text.as_bytes());
+                assert_eq!(got["summary"]["cheats"]["state"], want, "{name}");
+            }
         }
     }
 

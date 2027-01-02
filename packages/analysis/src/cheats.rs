@@ -6,15 +6,16 @@ use serde::Serialize;
 /// As in the log.
 pub const NAMES: [&str; 5] = ["invincible", "lives", "power", "time", "bomb"];
 
-/// The first and the last version whose source was checked: all between them change the game at the places that the
-/// recorder looks at. A newer one may do it somewhere else. **Raise `VERSION` together with this.**
-const CHECKED: [[u32; 4]; 2] = [[2, 0, 8, 3], [2, 3, 1, 1]];
+/// The first and the last version of the file for which the source was checked: all between them change the game at the
+/// places that the recorder looks at. A newer one may do it somewhere else. The files of the releases before 2.2.0.0 all
+/// say 2.0.0.102, so those that were checked cannot be told from older ones. **Raise `VERSION` together with this.**
+const CHECKED: [[u32; 4]; 2] = [[2, 2, 0, 0], [2, 3, 1, 1]];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Cheats {
     None,
-    /// At any time during the run.
+    /// At any time until the run was decided.
     Used {
         names: Vec<&'static str>,
     },
@@ -26,6 +27,8 @@ pub struct Finder {
     /// The recorder looks for cheats.
     detects: bool,
     thprac: bool,
+    /// The run is decided, and only a menu is open. What is switched on there is for the next run.
+    pub over: bool,
     /// One may have been used without being seen.
     uncertain: bool,
     used: [bool; NAMES.len()],
@@ -37,12 +40,16 @@ impl Finder {
         Self {
             detects: has(&header.detects),
             thprac: has(&header.tools),
+            over: false,
             uncertain: false,
             used: [false; NAMES.len()],
         }
     }
 
     pub fn add(&mut self, row: &Thprac) {
+        if self.over {
+            return;
+        }
         self.thprac = true;
         for (used, on) in self.used.iter_mut().zip(row.cheats) {
             *used |= on == Some(true);

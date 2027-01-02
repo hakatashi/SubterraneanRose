@@ -92,6 +92,7 @@ pub enum Row<'a> {
     Bomb(Bomb),
     Thprac(Thprac),
     Credit,
+    CreditEnd,
     End(&'a str),
     Other,
 }
@@ -413,7 +414,7 @@ fn parse(line: &str, sample: Sample) -> Option<Row<'_>> {
         }
         "credit_end" => {
             integer(columns.next())?;
-            reason(columns.next()).map(|_| Row::Other)
+            reason(columns.next()).map(|_| Row::CreditEnd)
         }
         "choice" => columns.next().map(|_| Row::Other),
         "end" => reason(columns.next()).map(Row::End),

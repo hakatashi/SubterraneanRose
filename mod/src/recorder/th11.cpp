@@ -15,11 +15,17 @@ constexpr int kPracticeFlag = 0x10, kDemoFlag = 0x20;  // The demo is played whe
 // The next screen. 7 is a stage, 12 the next stage.
 enum Mode { kTitleMode = 4, kRetryMode = 10, kReplayAgainMode = 11, kContinueMode = 14, kEndingMode = 15 };
 constexpr int kMaxEnemies = 4096;
-constexpr uintptr_t kThpracHook = 0x456deb;  // thprac replaces this instruction as long as it is there.
-constexpr uint8_t kThpracOriginal = 0xc3;
 
-// The code that thprac replaces while a cheat is on. These places are the same in all its versions from 2.0.8.3 to
-// 2.4.0.0-rc1, except that the last one of the time lock is only used since 2.2.2.8.
+// thprac replaces these as long as it is there. The first one belongs to the practice menu, and is the same in all
+// versions from 2.0.8.3 to 2.4.0.0-rc1. The second one is used since 2.1.1.1.
+struct ThpracSite {
+    uintptr_t at;
+    uint8_t original;
+};
+constexpr ThpracSite kThpracSites[] = {{0x43d812, 0x75}, {0x456deb, 0xc3}};
+
+// The code that thprac replaces while a cheat is on. These places are the same in the same versions, except that the
+// last one of the time lock is only used since 2.2.2.8.
 struct CheatSite {
     Cheat cheat;
     uintptr_t at;
@@ -128,7 +134,8 @@ int32_t ReadStage(uintptr_t at) {
 // The code of the game can always be read.
 Cheats ReadCheats() {
     Cheats c;
-    c.thprac = *reinterpret_cast<const volatile uint8_t*>(kThpracHook) != kThpracOriginal;
+    for (const ThpracSite& s : kThpracSites)
+        c.thprac |= *reinterpret_cast<const volatile uint8_t*>(s.at) != s.original;
     for (Value& on : c.on)
         on = 0;
     for (const CheatSite& s : kCheatSites) {
