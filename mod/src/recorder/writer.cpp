@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 #include "../shared/version.h"
+#include "thprac.h"
 
 namespace {
 constexpr uint64_t kFlushInterval = 1000;  // Milliseconds.
@@ -59,14 +60,12 @@ std::string Hex(const uint8_t (&bytes)[32]) {
 }
 
 // Only tools that are known. The names of other DLLs are nobody's business.
-std::string Tools(const Game& game) {
+std::string Tools(const Game& game, const Frame& f) {
     std::string s;
     const auto add = [&](const char* name) { s += (s.empty() ? "\"" : ",\"") + std::string(name) + "\""; };
     if (GetModuleHandleW(L"thcrap.dll"))
         add("thcrap");
-    // thprac is not a DLL, but it can be seen from its changes to the code.
-    const uint8_t code = *reinterpret_cast<const volatile uint8_t*>(game.thprac_hook);
-    if (code != game.thprac_original)
+    if (f.cheats && f.cheats->thprac)
         add("thprac");
     if (GetModuleHandleW(game.vpatch))
         add("vpatch");
@@ -118,15 +117,16 @@ void Writer::Begin(const Frame& f) {
     rows_ = std::make_unique<Rows>();
     text_ = "throse-log\t1\t{\"run\":\"" + id + "\"," + (previous.empty() ? "" : "\"previous\":\"" + previous + "\",") +
             "\"kind\":\"" +
-            (f.replay     ? "replay"
-             : f.practice ? "practice"
+            (f.replay ? "replay"
+             // The menu of thprac takes the place of that of the game, so all practice comes from there.
+             : f.practice ? (f.cheats && f.cheats->thprac ? "thprac" : "practice")
              : halfway    ? "continued"
                           : "full") +
             "\",\"game\":\"" + game_.id + "\",\"exe\":\"" + Hex(game_.sha256) +
-            "\",\"mod\":\"" THROSE_VERSION "\",\"loader\":" + loader_ + ",\"tools\":[" + Tools(game_) +
-            "],\"started\":\"" + Now() + "\",\"difficulty\":" + Json(f.difficulty) +
-            ",\"character\":" + Json(f.character) + ",\"shot\":" + Json(f.shot) + ",\"initial\":{" +
-            (f.lives ? "\"lives\":" + Json(f.lives) : "") + "}" +
+            "\",\"mod\":\"" THROSE_VERSION "\",\"loader\":" + loader_ + ",\"tools\":[" + Tools(game_, f) +
+            (f.cheats ? "],\"detects\":[\"thprac\"" : "") + "],\"started\":\"" + Now() +
+            "\",\"difficulty\":" + Json(f.difficulty) + ",\"character\":" + Json(f.character) +
+            ",\"shot\":" + Json(f.shot) + ",\"initial\":{" + (f.lives ? "\"lives\":" + Json(f.lives) : "") + "}" +
             (f.power_unit && f.power_max
                  ? ",\"power\":{\"unit\":" + Json(f.power_unit) + ",\"max\":" + Json(f.power_max) + "}"
                  : "") +
@@ -146,8 +146,12 @@ void Writer::Add(const Frame& f, bool may_begin, const ReplayCopy* replay) {
     // Before the log may end, because whoever sees a finished log has to find the complete replay.
     if (replay)
         SaveReplay(*replay);
+    if (file_ && may_begin && !looked_ && f.playing && f.cheats && f.cheats->thprac) {
+        looked_ = true;
+        thprac_version_ = ThpracVersion();
+    }
     if (file_)
-        rows_->Add(f, text_);
+        rows_->Add(f, text_, thprac_version_);
     if (active_) {
         std::string text;
         const bool over = run_.Add(f, text);

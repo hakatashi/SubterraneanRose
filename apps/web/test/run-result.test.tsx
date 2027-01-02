@@ -121,7 +121,9 @@ test("a result of version 3 is shown without the values that it does not have", 
   const now = analyzed(read("packages/analysis/golden/hard-marisa-c.log").toString("utf8"));
   // It had the same numbers, but nothing about hits.
   const old: RunResult = JSON.parse(JSON.stringify(now), (key, value) =>
-    ["hits", "nb", "nmnb", "inconsistencies", "deathbomb"].includes(key) ? undefined : value,
+    ["hits", "nb", "nmnb", "inconsistencies", "deathbomb", "cheats"].includes(key)
+      ? undefined
+      : value,
   );
   expect(old.summary).not.toHaveProperty("hits");
   expect(detail(old)).toBe(detail(now));
@@ -139,6 +141,21 @@ test("the numbers of a real play are shown for every stage", () => {
   expect(html).not.toContain("th11-");
   expect(rows(html)).toHaveProperty(["ボス 屍霊「食人怨霊」"]); // Hard
   expect(rows(html)).toHaveProperty(["ボス 想起「のびーるアーム」"]); // Marisa C
+});
+
+test("cheats are shown, also if it is unknown whether there were any", () => {
+  const run = sample("thprac.log");
+  for (const html of [detail(run), list(run)]) {
+    expect(html).toContain("統計に入りません(無敵 自動喰らいボム)");
+  }
+  const other = (cheats: NonNullable<RunResult["summary"]>["cheats"]) => {
+    const result = { ...run, summary: { ...run.summary, cheats } };
+    return detail(result) + list(result);
+  };
+  expect(other({ state: "unknown" })).toContain("使ったか分かりません");
+  for (const cheats of [{ state: "none" }, null, undefined] as const) {
+    expect(other(cheats)).not.toContain("使った");
+  }
 });
 
 test("the replay can be downloaded, and a partial one is marked", () => {

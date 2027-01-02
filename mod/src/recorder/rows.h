@@ -11,7 +11,8 @@ constexpr const char* kSampleColumns = R"(["score","piv","signal","graze","power
 class Rows {
 public:
     // Appends the rows of a frame. Nothing is appended if nothing has changed.
-    void Add(const Frame& frame, std::string& out);
+    // `thprac_version` is only used if thprac is there.
+    void Add(const Frame& frame, std::string& out, const std::string& thprac_version = "-");
 
 private:
     void Row(const char* format, ...) __attribute__((format(gnu_printf, 2, 3)));
@@ -19,6 +20,7 @@ private:
     // Returns true if there was a miss or a bomb.
     bool Judge(const Frame& f);
     void Sample(const Frame& f);
+    void Tool(const Cheats& now, const std::string& thprac_version);
 
     Frame last_;
     bool first_ = true;

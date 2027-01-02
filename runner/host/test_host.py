@@ -115,9 +115,10 @@ class JudgeTest(unittest.TestCase):
         self.root = Path(folder.name)
         self.known_files()
 
-    def results(self, name, route="proxy", printed=None, picture=True, recorder=True):
+    def results(self, name, route="proxy", printed=None, picture=True, recorder=True, **tool):
         """Make the files of a good test, or of one with the given differences."""
         test, out = TESTS[name], self.root / name
+        thprac, version = tool.get("thprac", test["thprac"]), tool.get("version", "2.3.1.1")
         shutil.rmtree(out, ignore_errors=True)
         for folder in ("throse/starts", "throse/runs", "snapshot"):
             (out / folder).mkdir(parents=True, exist_ok=True)
@@ -135,8 +136,11 @@ class JudgeTest(unittest.TestCase):
             for i, run in enumerate(test["runs"] or ["full gameover title"]):
                 kind, end, choice = run.split()
                 header = {"run": str(i), "kind": kind, "previous": previous, "loader": {"route": route}}
+                header["tools"] = ["thprac"] if thprac else []
                 previous = str(i) if choice == "continue" else None
-                log = f"throse-log\t1\t{json.dumps(header)}\nchoice\t{choice}\nend\t{end}\n"
+                cheat = int("god" in test["steps"].split())
+                row = f"tool\tthprac\tversion={version}\tinvincible={cheat}\n" if thprac or cheat else ""
+                log = f"throse-log\t1\t{json.dumps(header)}\n{row}choice\t{choice}\nend\t{end}\n"
                 (out / f"throse/runs/{i}.log").write_text(log)
                 request.scenarios.auto_replay(out / f"throse/runs/{i}.log")[0].touch()
         return out
@@ -164,6 +168,9 @@ class JudgeTest(unittest.TestCase):
         self.assertTrue(self.judge("proxy", left=["throse-sender.exe"]))
         self.assertTrue(self.judge("proxy", printed="exit 0xc0000005\n"))
         self.assertTrue(self.judge("proxy", recorder=False))
+        self.assertTrue(self.judge("proxy", thprac=True))
+        self.assertTrue(self.judge("proxy-thprac", thprac=False))
+        self.assertTrue(self.judge("proxy-thprac", version="-"))
 
     def test_a_missing_picture(self):
         self.assertEqual(self.judge("proxy", picture=False), ["the game saved no picture"])

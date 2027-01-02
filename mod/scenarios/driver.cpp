@@ -6,7 +6,8 @@
 //   THROSE_SCENARIO_DRAW   1 to draw the screen, which is much slower without a GPU
 //
 // It also writes to the memory of the game: the seed of the random numbers, so that every run is the same,
-// the unlocked stages of the practice mode and Extra, and the code that decides hits (steps "god" and "mortal").
+// the unlocked stages of the practice mode and Extra, and what thprac changes in the code (steps "god", "mortal",
+// "cheat" and "uncheat").
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -245,12 +246,25 @@ BOOL CALLBACK CloseOne(HWND window, LPARAM) {
     return TRUE;
 }
 
-// The code that decides hits, and what replaces it while the player cannot be hit.
+// The cheats of thprac, and what replaces the code while they are on. The last change for "time" is left out, because
+// it needs a handler for exceptions. The names are those of the event log.
 struct Patch {
+    std::string cheat;
     uintptr_t at;
-    std::vector<uint8_t> god, original;
+    std::vector<uint8_t> on, original;
 };
-Patch g_patches[] = {{0x432aa4, {0x01}, {}}, {0x431205, {0xeb}, {}}, {0x432ae7, {0x83, 0xc4, 0x0c, 0x90, 0x90}, {}}};
+Patch g_patches[] = {
+    {"invincible", 0x432aa4, {0x01}, {}},
+    {"invincible", 0x431205, {0xeb}, {}},
+    {"invincible", 0x432ae7, {0x83, 0xc4, 0x0c, 0x90, 0x90}, {}},
+    {"lives", 0x4327ec, {0x90}, {}},
+    {"power", 0x4311eb, {0xeb, 0x0a}, {}},
+    {"power", 0x431298, {0xeb, 0x09}, {}},
+    {"power", 0x4312e0, {0x0f, 0x1f, 0x44, 0x00}, {}},
+    {"time", 0x40c0dd, {0xeb}, {}},
+    {"time", 0x41278c, {0x90}, {}},
+    {"bomb", 0x431279, {0xc6}, {}},
+};
 
 void Write(uintptr_t at, const std::vector<uint8_t>& bytes) {
     void* const p = reinterpret_cast<void*>(at);
@@ -290,12 +304,16 @@ void Drive() {
     const Step& step = g_steps[g_at];
     if (!g_wait++)
         Say("start", step.text);
-    if (step.name == "god" || step.name == "mortal") {
+    const bool hits = step.name == "god" || step.name == "mortal";
+    if (hits || step.name == "cheat" || step.name == "uncheat") {
+        const bool on = step.name == "god" || step.name == "cheat";
         for (Patch& p : g_patches) {
+            if (!(hits ? p.cheat == "invincible" : step.Is(p.cheat.c_str())))
+                continue;
             const auto code = reinterpret_cast<const uint8_t*>(p.at);
             if (p.original.empty())
-                p.original.assign(code, code + p.god.size());
-            Write(p.at, step.name == "god" ? p.god : p.original);
+                p.original.assign(code, code + p.on.size());
+            Write(p.at, on ? p.on : p.original);
         }
         Next();
         return;

@@ -24,7 +24,7 @@ $(B)/%.exe: tests/%.cpp $(wildcard src/*/*.h) Makefile
 	@mkdir -p $(B)
 	$(CXX) $(CXXFLAGS) -municode $(LDFLAGS) -o $@ $(filter %.cpp,$^) $(LIBS)
 
-$(B)/rows_test.exe: src/recorder/rows.cpp src/recorder/ecl.cpp src/recorder/runs.cpp src/recorder/replay.cpp src/recorder/sender.cpp src/recorder/writer.cpp
+$(B)/rows_test.exe: src/recorder/rows.cpp src/recorder/ecl.cpp src/recorder/runs.cpp src/recorder/replay.cpp src/recorder/sender.cpp src/recorder/thprac.cpp src/recorder/writer.cpp
 $(B)/rows_test.exe: LIBS := -lbcrypt
 
 $(B)/th11_replay_test.exe: src/recorder/th11_replay.cpp src/recorder/replay.cpp

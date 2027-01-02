@@ -4,6 +4,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include <algorithm>
+
 namespace {
 constexpr int kSampleInterval = 10;   // Frames.
 constexpr int kClockInterval = 1000;  // Milliseconds.
@@ -20,6 +22,14 @@ std::string Text(const std::optional<float>& v) {
 
 std::string Text(const std::optional<Location>& v) {
     return v ? std::to_string(v->file) + "\t" + std::to_string(v->offset) : "-\t-";
+}
+
+// In the order of Cheat.
+constexpr const char* kCheatNames[kCheats] = {"invincible", "lives", "power", "time", "bomb"};
+
+// Whether the log has to tell about it.
+bool IsNotable(const std::optional<Cheats>& c) {
+    return c && (c->thprac || std::any_of(c->on, c->on + kCheats, [](const Value& on) { return on != 0; }));
 }
 
 // For the rows "miss" and "bomb".
@@ -79,7 +89,14 @@ void Rows::Sample(const Frame& f) {
     }
 }
 
-void Rows::Add(const Frame& f, std::string& out) {
+void Rows::Tool(const Cheats& now, const std::string& thprac_version) {
+    std::string s = "version=" + (now.thprac ? thprac_version : "-");
+    for (int i = 0; i < kCheats; i++)
+        s += std::string("\t") + kCheatNames[i] + "=" + Text(now.on[i]);
+    Row("tool\tthprac\t%s", s.c_str());
+}
+
+void Rows::Add(const Frame& f, std::string& out, const std::string& thprac_version) {
     now_ = &f;
     out_ = &out;
     began_ = false;
@@ -111,6 +128,10 @@ void Rows::Add(const Frame& f, std::string& out) {
         Row("gap\t%" PRId32, p.stage_frame);
     lost_ = false;
 
+    // If thprac has gone, that is told once.
+    if (f.cheats &&
+        (full_ ? IsNotable(f.cheats) : f.cheats != p.cheats && (IsNotable(f.cheats) || IsNotable(p.cheats))))
+        Tool(*f.cheats, thprac_version);
     for (int i = 0; i < kEclFiles; i++) {
         const EclFile& e = f.ecl[i];
         if (e == p.ecl[i] && !(full_ && e.loaded))

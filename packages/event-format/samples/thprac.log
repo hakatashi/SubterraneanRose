@@ -1,0 +1,20 @@
+throse-log	1	{"run":"01941f29-7c00-7000-8000-000000000011","kind":"full","game":"th11","exe":"0000000000000000000000000000000000000000000000000000000000000000","mod":"0.1.0","loader":{"version":"0.1.0","route":"proxy"},"tools":["thprac"],"detects":["thprac"],"started":"2027-01-01T12:00:00+09:00","difficulty":1,"character":0,"shot":0,"initial":{"lives":1},"power":{"unit":20,"max":80},"score_unit":10,"sample":["score","piv","signal","graze","power","x","y"]}
+f	600	1	1
+credit	1	0
+tool	thprac	version=2.3.1.1	invincible=0	lives=0	power=0	time=0	bomb=0
+ecl	0	6bc4608d
+ecl	1	052a4afc
+main	0	68240	1.000
+player	1
+bombing	0
+lives	2
+f	700	1	101
+tool	thprac	version=2.3.1.1	invincible=1	lives=0	power=0	time=0	bomb=0
+f	800	1	201
+tool	thprac	version=2.3.1.1	invincible=0	lives=0	power=0	time=0	bomb=1
+f	900	1	301
+tool	thprac	version=2.3.1.1	invincible=0	lives=0	power=0	time=0	bomb=0
+f	1000	1	401
+credit_end	1	title
+choice	title
+end	title

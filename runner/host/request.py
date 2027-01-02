@@ -122,11 +122,17 @@ def check(out, test, outcome, left):
             problems.append(f"{name} was {'not ' if wanted else ''}there, or it is not known")
     for path in scenarios.records(out)[1:]:
         try:
-            route = json.loads(path.read_bytes().split(b"\n")[0].split(b"\t")[2])["loader"]["route"]
+            log = path.read_bytes()
+            header = json.loads(log.split(b"\n")[0].split(b"\t")[2])
+            route, tools = header["loader"]["route"], header["tools"]
         except (IndexError, KeyError, ValueError):
             continue  # Not a valid log, which is a problem already.
         if route != test["route"]:
             problems.append(f"{path.name} was recorded through {route}")
+        if ("thprac" in tools) != bool(test.get("thprac")):
+            problems.append(f"{path.name} has the tools {tools}")
+        if test.get("thprac") and any(r.get("version", "-") == "-" for r in scenarios.thprac_rows(log) or [{}]):
+            problems.append(f"{path.name} does not know the version of thprac")
     if not [p for p in (out / "snapshot").glob("*") if p.suffix in PICTURES]:
         problems.append("the game saved no picture")
     return problems or scenarios.check_replays(out)

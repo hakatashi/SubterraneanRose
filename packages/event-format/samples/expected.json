@@ -6,6 +6,7 @@
   "power-loss.log": {"status": "ok", "skipped": 0, "credits": 1, "end": null, "misses": 1, "bombs": 1, "frames": [600, 2906], "previous": null},
   "damaged.log": {"status": "ok", "skipped": 6, "credits": 1, "end": "gameover", "misses": 2, "bombs": 1, "frames": [600, 5100], "previous": null},
   "extended.log": {"status": "ok", "skipped": 0, "credits": 1, "end": "title", "misses": 1, "bombs": 1, "frames": [600, 2950], "previous": null},
+  "thprac.log": {"status": "ok", "skipped": 0, "credits": 1, "end": "title", "misses": 0, "bombs": 0, "frames": [600, 1000], "previous": null},
   "newer-version.log": {"status": "unsupported_version"},
   "version-zero.log": {"status": "invalid"},
   "bad-header.log": {"status": "invalid"},

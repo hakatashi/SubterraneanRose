@@ -13,8 +13,6 @@ constexpr Game kGames[] = {
      0x4c3288,
      10,
      L"vpatch_th11.dll",
-     0x456deb,
-     0xc3,
      ReadTh11,
      CopyTh11Replay,
      MakeTh11ReplayFile},

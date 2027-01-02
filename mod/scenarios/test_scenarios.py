@@ -176,6 +176,20 @@ class CheckTest(unittest.TestCase):
             self.assertTrue(check("start bomb:2 close", runs, over, after + b"bomb\ta=1\n"))
             self.assertEqual(check("start bomb:1 close", runs, over, after + b"bomb\ta=1\n"), [])
 
+    def test_cheats(self):
+        def check(steps, *rows):
+            data = log(*rows, "end title")
+            with mock.patch.object(run, "read_log", lambda _: {"status": "ok", "skipped": 0}):
+                return self.check(steps, steps.split(), "exit 0x0\n", logs=[data], runs=["full title -"])
+
+        off, on = "tool thprac version=- invincible=0 lives=0", "tool thprac version=- invincible=1 lives=0"
+        self.assertEqual(check("start close", off), [])
+        self.assertEqual(check("god start mortal close", on, off), [])
+        self.assertEqual(check("start cheat:invincible close", on), [])
+        for steps, rows in (("start close", [on]), ("god start close", [off]), ("start cheat:lives close", [on])):
+            self.assertTrue(check(steps, *rows))
+        self.assertTrue(check("start close", "tool thprac version=- lives=-"))
+
     def test_every_scenario_has_runs(self):
         self.assertEqual(run.SCENARIOS.keys(), run.RUNS.keys())
         for name, sessions in run.SCENARIOS.items():
