@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { largeLog } from "../scripts/large-log.ts";
 import { ANALYSIS_VERSION, type Analysis, analyze } from "../worker/analysis.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url));
@@ -128,4 +129,16 @@ test("the types describe what the analysis returns", () => {
     stage.sections = stage.sections.filter((s) => s.passed || s.id === "th11-1-clear");
   }
   expect(got).toEqual(expected);
+});
+
+test("the log for measuring the pipeline looks like a real run", () => {
+  const text = largeLog();
+  const result = analyze(wasm, new TextEncoder().encode(text));
+  expect(result).toMatchObject({
+    status: "ok",
+    summary: { misses: 6, hits, inconsistencies: 0, skipped: 0, gaps: 0 },
+  });
+  // About as large as the log of a real run.
+  expect(text.length).toBeGreaterThan(900_000);
+  expect(text.length).toBeLessThan(1_100_000);
 });
